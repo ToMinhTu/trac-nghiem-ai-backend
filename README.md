@@ -1,8 +1,8 @@
 ### Nội dung
 
-- [I. Cấu hình](#I.-Cấu-hình)
-- [II. Câu lệnh](#II.-Câu-lệnh)
-- [III. Cấu trúc](#III.-Cấu-trúc-backend-quiz-ai)
+- [I. Cấu hình](#i-Cấu-hình)
+- [II. Câu lệnh](#ii-Câu-lệnh)
+- [III. Cấu trúc](#iii-Cấu-trúc-backend-quiz-ai)
 
 ### I. Cấu hình
 
