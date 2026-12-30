@@ -1,0 +1,47 @@
+{
+  "name": "quiz-backend",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12 <25"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "start:render": "node db/migrate.js && node src/server.js",
+    "db:migrate": "node --env-file-if-exists=.env db/migrate.js",
+    "db:seed-catalog": "node --env-file-if-exists=.env db/seed-catalog.js",
+    "db:seed-materials": "node --env-file-if-exists=.env db/seed-materials.js",
+    "db:seed-demo": "node --env-file-if-exists=.env db/seed-demo.js",
+    "db:seed-load": "node --env-file-if-exists=.env db/seed-load.js",
+    "db:backup": "node scripts/backup.js",
+    "load:test": "node --env-file-if-exists=.env scripts/load-test.js",
+    "db:create-admin": "node --env-file-if-exists=.env db/create-admin.js",
+    "ai:check": "node --env-file-if-exists=.env scripts/ai-check.js",
+    "ai:eval": "node --env-file-if-exists=.env scripts/ai-check.js full",
+    "test": "vitest run",
+    "test:db": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run --config vitest.db.config.js"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0",
+    "bcryptjs": "^3.0.3",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mammoth": "^1.13.1",
+    "nodemailer": "^11.4.1",
+    "pg": "^8.23.1",
+    "unpdf": "^3.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.2",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    }
+  }
+}
