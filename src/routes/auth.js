@@ -74,3 +74,22 @@ authRouter.post('/login', async (req, res) => {
     if (user.isLocked) throw new HttpError(403, 'Tài khoản đã bị khóa. Hãy liên hệ quản trị viên');
     res.json(await openSession(user.id));
 });
+
+const changePasswordSchema = z.object({ currentPassword: z.string().max(200), newPassword: passwordSchema });
+
+authRouter.post('/change-password', requireRole('teacher', 'student', 'admin'), async (req, res) => {
+    const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+    passwordLimiter.check(req.user.id);
+    const { rows: [user] } = await pool.query('SELECT password_hash AS "passwordHash" FROM users WHERE id = $1', [req.user.id]);
+    if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+        passwordLimiter.fail(req.user.id);
+        // Không trả 401, vì giao diện sẽ tự đăng xuất.
+        throw new HttpError(400, 'Mật khẩu hiện tại không đúng', { currentPassword: 'Mật khẩu hiện tại không đúng' });
+    }
+    passwordLimiter.reset(req.user.id);
+    await pool.query('UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2', [
+        await bcrypt.hash(newPassword, 10),
+        req.user.id,
+    ]);
+    res.json(await openSession(req.user.id)); // token mới, để máy đang dùng không bị thoát
+});

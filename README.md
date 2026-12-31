@@ -20,7 +20,7 @@ Mở `.env`, dán chuỗi vừa in vào `JWT_SECRET`, điền thông tin Postgre
 
 Tài khoản Admin demo:
 > ADMIN_EMAIL=admin@example.com
->
+> 
 > ADMIN_PASSWORD=Admin@123
 
 ## 2. Câu lệnh
@@ -56,6 +56,15 @@ Tài khoản Admin demo:
 
 > Cả hai trả `{ "token": "...", "user": { "id": 2, "fullName": "...", "role": "student", "majorId": 9, ... } }`.
 
+**Trang chủ và tài khoản**
+
+| API                                                 | Ghi chú                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /me`                                           | Hồ sơ của người đang đăng nhập, gồm cả năm sinh                                                                                                                                                                                                                                   |
+| `PATCH /me`                                         | Sinh viên: họ tên, năm sinh, trường, mã số, nơi học. Giáo viên, quản trị viên: họ tên và năm sinh                                                                                                                                                                                 |
+| `POST /auth/change-password`                        | `{ "currentPassword": "...", "newPassword": "..." }`<br>- Sai mật khẩu hiện tại thì trả 400, **không phải 401**, vì giao diện tự đăng xuất khi nhận 401.<br>- `token_version` tăng 1, nên máy khác bị thoát ở yêu cầu tiếp theo. Máy đang dùng nhận token mới nên không bị thoát. |
+| `GET /me/dashboard?mode=practice` hoặc `?mode=test` | Xem trang chủ, trả về danh sách môn của ngành.                                                                                                                                                                                                                                    |
+
 ## 4. Cấu trúc backend quiz-ai
 ### 4.1. File cấu hình và kết nối
 #### 4.1.1 File cấu hình và kết nối
@@ -77,7 +86,13 @@ Tài khoản Admin demo:
 - tests/attemptLimiter.test.js
 - vitest.config.js
 - `npm test`
-### 4.2. Danh muc đăng nhập
+
+**Kết quả:**
+- [x] Bốn thành viên chạy được `npm run dev` và thấy `{"status":"ok"}`.
+- [x] Trên GitHub không có `.env`, `.env.aiven`, `ca.pem`, `node_modules`.
+- [x] `/api/health` trên Render trả `ok`.
+- [x] `npm test` đạt.
+### 4.2. Danh muc và đăng nhập
 #### 4.2.1. Database danh mục:
 - db/migrations/001-tai-khoan-danh-muc.sql
 - `npm run db:migrate`
@@ -97,12 +112,40 @@ Tài khoản Admin demo:
 - db/create-admin.js
 - `npm run db:create-admin`
 - Đưa lên Aiven: `node --env-file=.env.aiven db/seed-catalog.js`
+- Tài khoản quản trị trên Aiven: thêm `ADMIN_EMAIL` và một mật khẩu **mạnh** vào `.env.aiven`, chạy `node --env-file=.env.aiven db/create-admin.js`, rồi xóa mật khẩu khỏi tệp.
 #### 4.2.5. Kiểm thử:
 - vitest.db.config.js
 - tests/db/setup.js
 - tests/db/helpers.js
 - tests/db/01-tai-khoan.test.js
 - `npm run test:db`
+
+**Kết quả:**
+- [x] Đăng ký và đăng nhập được giáo viên, sinh viên; đăng nhập được quản trị viên.
+- [x] Sinh viên cao đẳng ngành Công nghệ thông tin: `GET /catalog` trả đúng môn của ngành đó (T21).
+- [x] Tuổi 14 và 101 bị từ chối, tuổi 15 và 100 được nhận (T47).
+- [x] Đặt `is_locked = TRUE` cho một tài khoản đang đăng nhập, bấm sang trang khác thì bị thoát.
+- [x] `npm test` và `npm run test:db` đều đạt.
+### 4.3. Trang chủ và Tài khoản
+#### 4.3.1. Hồ sơ
+- src/routes/me.js
+#### 4.3.2. Đổi password
+- src/routes/auth.js
+#### 4.3.3. Trang chủ
+- src/services/dashboard.js
+#### 4.3.4. Kiểm thử
+- tests/db/02-ho-so.test.js
+- `npm run test`
+- `npm run test:db`
+
+**Kết quả:**
+- [x] Đổi ngành ở hồ sơ thì trang chủ đổi môn theo. Môn của năm đang học đứng trước.
+- [x] Đổi mật khẩu ở máy này thì máy kia bị thoát.
+- [ ] Màn hình M2 và M3 chạy với backend thật.
+- [x] Hai lệnh kiểm thử đều đạt.
+
+### 4.4. Lớp học và thông báo
+
 
 ## 5. Cấu hình cho WSL
 
