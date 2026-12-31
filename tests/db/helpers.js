@@ -1,0 +1,42 @@
+import request from 'supertest';
+import { expect } from 'vitest';
+import { app } from '../../src/app.js';
+import { insert, pool } from '../../src/db.js';
+import { createToken } from '../../src/middleware/auth.js';
+
+let nextNumber = Date.now() % 1_000_000;
+export const unique = (prefix) => `${prefix}${(nextNumber += 1)}`;
+
+// Gọi API: await api.get(user, '/me'), await api.post(user, '/classes', {...}). user là null khi chưa đăng nhập.
+const send = (method) => (user, path, body) => {
+    const call = request(app)[method](`/api${path}`);
+    if (user) call.set('Authorization', `Bearer ${user.token}`);
+    return body === undefined ? call : call.send(body);
+};
+export const api = { get: send('get'), post: send('post'), put: send('put'), patch: send('patch'), delete: send('delete') };
+
+// Gọi API và báo rõ nội dung trả về khi mã trạng thái không như mong đợi.
+export async function ok(call, status = 200) {
+    const res = await call;
+    expect(res.status, JSON.stringify(res.body)).toBe(status);
+    return res.body;
+}
+
+export async function findTerm(subjectName = 'Công nghệ phần mềm', level = 'university') {
+    const { rows: [term] } = await pool.query(
+        `SELECT ct.id, ct.subject_id AS "subjectId", ct.major_id AS "majorId" FROM course_terms ct
+     JOIN subjects s ON s.id = ct.subject_id JOIN majors m ON m.id = ct.major_id
+     WHERE s.name = $1 AND m.level = $2 AND m.name = 'Công nghệ thông tin'`,
+        [subjectName, level]
+    );
+    return term;
+}
+
+// Tạo tài khoản thẳng trong CSDL, để không phải băm mật khẩu nhiều lần.
+export async function createUser(role, columns = {}) {
+    const email = `${unique(role)}@test.vn`;
+    const { majorId } = await findTerm();
+    const place = role === 'student' ? { level: 'university', major_id: majorId, study_year: 3 } : {};
+    const id = await insert(pool, 'users', { full_name: unique('Người '), email, password_hash: 'x', role, ...place, ...columns });
+    return { id, email, role, token: createToken({ id, role, tokenVersion: 0 }) };
+}
