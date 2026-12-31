@@ -4,6 +4,7 @@ import { cors } from './middleware/cors.js';
 import { errorHandler, HttpError } from './middleware/errors.js';
 import { authRouter } from './routes/auth.js'
 import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js'
+import { meRouter } from './routes/me.js'
 
 export const app = express();
 
@@ -28,6 +29,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/catalog', catalogRouter);
 app.use('/api/subjects', subjectsRouter);
 app.use('/api/topics', topicsRouter);
+app.use('/api/me', meRouter);
 
 app.use((req, res) => {
   throw new HttpError(404, 'Không tìm thấy đường dẫn');
