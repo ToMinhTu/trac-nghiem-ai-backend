@@ -1,4 +1,5 @@
 import { pool } from '../db.js';
+import { getMyAssignments } from './myAssignments.js';
 
 // Chạy mọi ô số liệu cùng lúc. Ô nào lỗi thì tên ô đó nằm trong failed, các ô khác vẫn hiện (A5).
 async function collect(tasks) {
@@ -56,6 +57,10 @@ function getStudentTasks(id, mode) {
     if (mode === 'test') {
         return {
             ...common,
+            assignments: async () => {
+                const { open, upcoming } = await getMyAssignments(id);
+                return { open, upcoming };
+            },
         };
     }
     return {

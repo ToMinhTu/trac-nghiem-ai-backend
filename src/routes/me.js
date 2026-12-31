@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { pool, update } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
+import { withFreeCode } from '../services/codes.js';
 import { checkMajor, fullNameSchema, placeSchema, studentCodeSchema } from '../services/accountSchemas.js';
 import { birthYearSchema } from '../services/birthYear.js';
 import { getDashboard } from '../services/dashboard.js';
@@ -45,4 +46,21 @@ meRouter.patch('/', async (req, res) => {
 meRouter.get('/dashboard', async (req, res) => {
     const { mode } = z.object({ mode: z.enum(['practice', 'test']).default('practice') }).parse(req.query);
     res.json(await getDashboard(req.user, mode));
+});
+
+const practiceCodeSchema = z.object({
+    code: z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z0-9-]{4,20}$/, 'Mã dài 4-20 ký tự, gồm chữ không dấu, số và dấu gạch ngang'),
+});
+
+// Mã ôn tập chung của giáo viên (E6). Mã cũ ngừng dùng ngay.
+meRouter.put('/practice-code', requireRole('teacher'), async (req, res) => {
+    const { code } = practiceCodeSchema.parse(req.body);
+    await withFreeCode(code, { userId: req.user.id }, (conn) =>
+        conn.query('UPDATE users SET practice_code = $1 WHERE id = $2', [code, req.user.id])
+    );
+    res.json({ practiceCode: code });
 });

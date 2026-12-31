@@ -3,6 +3,7 @@ import { pool } from './db.js';
 import { cors } from './middleware/cors.js';
 import { errorHandler, HttpError } from './middleware/errors.js';
 import { aiRouter } from './routes/ai.js';
+import { assignmentsRouter } from './routes/assignments.js';
 import { authRouter } from './routes/auth.js';
 import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js';
 import { classesRouter, classRequestsRouter } from './routes/classes.js';
@@ -14,6 +15,7 @@ import { myClassesRouter } from './routes/myClasses.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { questionFilesRouter } from './routes/questionFiles.js';
 import { questionsRouter } from './routes/questions.js';
+import { setsRouter } from './routes/sets.js';
 
 export const app = express();
 
@@ -44,6 +46,8 @@ app.use('/api/questions', questionFilesRouter);
 app.use('/api/questions', questionsRouter);
 app.use('/api/documents', documentsRouter);
 app.use('/api/ai', aiRouter);
+app.use('/api/sets', setsRouter);
+app.use('/api/assignments', assignmentsRouter);
 
 app.use((req, res) => {
   throw new HttpError(404, 'Không tìm thấy đường dẫn');

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { insert, pool, update, withTransaction } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
+import { scheduleForNewMembers } from '../services/assignmentEmails.js';
 import { createAttemptLimiter } from '../services/attemptLimiter.js';
 import {
     findOwnClass,
@@ -144,6 +145,14 @@ const COLUMNS = { name: 'name', termName: 'term_name', isLocked: 'is_locked', is
 classesRouter.patch('/:id', teacher, async (req, res) => {
     const data = updateSchema.parse(req.body);
     const { id } = await findOwnClass(parseId(req), req.user.id);
+    if (data.isArchived) {
+        const { rows: open } = await pool.query(
+            `SELECT id FROM assignments WHERE class_id = $1 AND practice_set_id IS NULL AND canceled_at IS NULL
+       AND closes_at > NOW() LIMIT 1`,
+            [id]
+        );
+        if (open.length) throw new HttpError(409, 'Lớp còn bài chưa đóng nên chưa lưu trữ được');
+    }
     const changes = Object.fromEntries(Object.entries(data).map(([name, value]) => [COLUMNS[name], value]));
     await update(pool, 'classes', id, changes);
     res.json(await findOwnClass(id, req.user.id));
@@ -181,7 +190,8 @@ const reviewSchema = z.object({
 classesRouter.post('/:id/requests/review', teacher, async (req, res) => {
     const { ids, action, reason } = reviewSchema.parse(req.body);
     const review = { ids: [...new Set(ids)], action, reason: reason || null };
-    res.json(await reviewRequests(req.user.id, parseId(req), review));
+    // Người vào lớp muộn cũng nhận thư nhắc cho các bài chưa đóng.
+    res.json(await reviewRequests(req.user.id, parseId(req), review, scheduleForNewMembers));
 });
 
 const memberFilter = z.object({ keyword: optional(z.string().trim().max(100)) });

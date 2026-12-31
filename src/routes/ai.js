@@ -1,9 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { config } from '../config.js';
 import { pool } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
+import { HttpError } from '../middleware/errors.js';
 import { useAi } from '../services/aiGuard.js';
 import { generateFromText } from '../services/aiQuestions.js';
+import { checkSet } from '../services/aiReview.js';
 import { loadCompareKeys } from '../services/questions.js';
 
 export const aiRouter = Router();
@@ -46,4 +49,34 @@ aiRouter.post('/regenerate-question', teacher, async (req, res) => {
     };
     const { mock, questions } = await useAi(req.user, 'generate', () => generateFromText(input));
     res.json({ mock, question: questions[0] });
+});
+
+const checkSetSchema = z.object({ setId: z.int().positive(), refresh: z.boolean().default(false) });
+
+// D8. Phiên bản đã soát thì trả lại kết quả cũ, không gọi AI.
+aiRouter.post('/check-set', teacher, async (req, res) => {
+    const { setId, refresh } = checkSetSchema.parse(req.body);
+    const { rows: [set] } = await pool.query(
+        'SELECT current_version_id AS "versionId" FROM quiz_sets WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL',
+        [setId, req.user.id]
+    );
+    if (!set) throw new HttpError(404, 'Không tìm thấy bộ đề');
+    const { rows: [old] } = await pool.query(
+        "SELECT result FROM ai_reviews WHERE kind = 'set_check' AND version_id = $1 ORDER BY id DESC LIMIT 1",
+        [set.versionId]
+    );
+    // Kết quả mẫu không được giữ lại khi đã chuyển sang dùng Gemini thật.
+    if (old && !refresh && (!old.result.mock || config.ai.mock)) return res.json({ ...old.result, versionId: set.versionId });
+
+    const { rows: questions } = await pool.query(
+        'SELECT id AS "versionQuestionId", position, snapshot FROM version_questions WHERE version_id = $1 ORDER BY position',
+        [set.versionId]
+    );
+    const result = await useAi(req.user, 'check_set', () => checkSet(questions));
+    await pool.query("INSERT INTO ai_reviews (kind, user_id, version_id, result) VALUES ('set_check', $1, $2, $3)", [
+        req.user.id,
+        set.versionId,
+        JSON.stringify(result),
+    ]);
+    res.json({ ...result, versionId: set.versionId });
 });
