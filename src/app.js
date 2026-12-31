@@ -2,6 +2,8 @@ import express from 'express';
 import { pool } from './db.js';
 import { cors } from './middleware/cors.js';
 import { errorHandler, HttpError } from './middleware/errors.js';
+import { authRouter } from './routes/auth.js'
+import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js'
 
 export const app = express();
 
@@ -21,6 +23,11 @@ app.get('/api/health', async (req, res) => {
   await pool.query('SELECT 1');
   res.json({ status: 'ok' });
 });
+
+app.use('/api/auth', authRouter);
+app.use('/api/catalog', catalogRouter);
+app.use('/api/subjects', subjectsRouter);
+app.use('/api/topics', topicsRouter);
 
 app.use((req, res) => {
   throw new HttpError(404, 'Không tìm thấy đường dẫn');
