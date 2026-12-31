@@ -73,3 +73,17 @@ export async function createQuestions(teacher, topicId, count, changes) {
     const questions = Array.from({ length: count }, () => makeQuestion(topicId, changes));
     return (await ok(api.post(teacher, '/questions', { questions }), 201)).ids;
 }
+
+export async function createSet(teacher, questionIds, changes = {}) {
+    const term = await findTerm();
+    const body = { title: unique('Bộ đề '), subjectId: term.subjectId, courseTermId: term.id, questionIds, ...changes };
+    return ok(api.post(teacher, '/sets', body), 201);
+}
+
+const HOUR = 3600_000;
+export const hours = (count) => new Date(Date.now() + count * HOUR).toISOString();
+
+export async function giveTest(teacher, classId, setId, changes = {}) {
+    const body = { classId, setId, title: unique('Bài '), opensAt: hours(-1), closesAt: hours(2), durationMinutes: 30, confirmWarnings: true, ...changes };
+    return ok(api.post(teacher, '/assignments', body), 201);
+}

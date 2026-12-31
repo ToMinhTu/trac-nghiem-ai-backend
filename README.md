@@ -132,6 +132,59 @@ Nhập và xuất Excel
 | `POST /documents?fileName=chuong1.pdf` | Gửi thẳng nội dung tệp PDF hoặc DOCX, tối đa 10 MB. Trả `{ "id", "fileName", "text" }` |
 | `POST /ai/generate-questions`          | 5-20 câu từ văn bản 100-30.000 ký tự                                                   |
 | `POST /ai/regenerate-question`         | Soạn lại một câu nháp                                                                  |
+**Bộ đề và giao bài**
+
+Bộ đề và phiên bản
+
+| API                                 | Nhận                                                                         | Ghi chú                                    |
+| ----------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
+| `GET /sets`                         | `kind`, `subjectId`, `keyword`, `shared`                                     | `shared=true` trả đề được chia sẻ với mình |
+| `POST /sets`                        | Xem ví dụ dưới                                                               | 201, trả bộ đề                             |
+| `GET /sets/:id`                     |                                                                              | Kèm câu của phiên bản hiện tại             |
+| `PATCH /sets/:id`                   | `title`, `description`, `kind`, `courseTermId`, `durationMinutes`, `classId` | Không tạo phiên bản mới                    |
+| `DELETE /sets/:id`                  |                                                                              | Ẩn đi. Bài đã giao vẫn chạy                |
+| `GET /sets/:id/versions`            |                                                                              | Mới nhất ở trên                            |
+| `POST /sets/:id/versions`           | `questionIds`, `refreshQuestionIds`, `edits`, `baseVersionId`, `note`        | 201 `{ "versionId", "versionNo" }`         |
+| `GET /sets/:id/versions/:versionId` |                                                                              | Dùng cho trang in (E5)                     |
+| `POST /sets/:id/restore`            | `versionId`, `baseVersionId`                                                 | Chép bản cũ thành phiên bản mới            |
+Chọn câu tự động
+
+| API                         | Nhận                                                                               | Ghi chú                                                                                                                                                              |
+| --------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /sets/pick-questions` | `{ "subjectId": 5, "rows": [{ "topicId": 3, "difficulty": "easy", "count": 5 }] }` | Thiếu câu thì trả 409 và ghi rõ dòng thiếu ở `fields`, ví dụ `{ "rows.0": "Thiếu 2 câu" }`. API chỉ trả danh sách câu, chưa tạo bộ đề. Mã nằm trong `routes/sets.js` |
+
+Giao, sửa và huỷ bài
+
+| API                                   | Ghi chú                                                                 |
+| ------------------------------------- | ----------------------------------------------------------------------- |
+| `GET /assignments?classId=4`          | Bài đã giao, kèm `status` và `hasAttempts`                              |
+| `POST /assignments`                   | 201 trả bài vừa giao, hoặc 409 kèm `warnings`                           |
+| `GET /assignments/:id`                | Giáo viên của bài hoặc thành viên lớp. Sinh viên **không nhận câu hỏi** |
+| `PATCH /assignments/:id`              | Đã có người làm thì chỉ đổi được giờ đóng và lúc xem đáp án             |
+| `DELETE /assignments/:id`             | Chỉ hủy được khi chưa ai làm                                            |
+| `POST /assignments/preview-shuffle`   | Xem thử đề của hai sinh viên mẫu (T39). Không lưu gì                    |
+| `GET /assignments/:id/emails`         | Trạng thái từng thư                                                     |
+| `POST /assignments/:id/emails/resend` | `{ "ids": [5] }` hoặc `{ "all": true }`, chỉ với thư gửi lỗi            |
+| `GET /me/assignments`                 | Bài của các lớp đã vào, chia thành `open`, `upcoming`, `closed`         |
+Chia sẻ và sao chép
+
+| API                                  | Ghi chú                                                           |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `GET, POST /sets/:id/shares`         | Nhận `{ "email": "..." }` của một giáo viên khác                  |
+| `DELETE /sets/:id/shares/:teacherId` | 204                                                               |
+| `POST /sets/:id/copy`                | 201, trả id bộ đề mới. Câu được chép vào ngân hàng của người nhận |
+
+Mã ôn tập
+
+| API                     | Nhận                   | Ghi chú                                                                                                           |
+| ----------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `PUT /me/practice-code` | `{ "code": "CO-LAN" }` | chỉ dành cho giáo viên. Mã cũ ngừng dùng ngay. Bài kiểm tra **không có mã riêng**, sinh viên vào bài từ trang lớp |
+AI soát đề
+
+| API                  | Nhận                               | Ghi chú                                                                                                                                                 |
+| -------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /ai/check-set` | `{ "setId": 8, "refresh": false }` | Phiên bản đã soát thì trả lại kết quả cũ, không mất lượt. AI **không** tự sửa câu nào. Dùng gợi ý thì đề có phiên bản mới, bài đã giao giữ phiên bản cũ |
+
 ## 4. Cấu trúc backend quiz-ai
 ### 4.1. File cấu hình và kết nối
 #### 4.1.1 File cấu hình và kết nối
@@ -271,6 +324,48 @@ Nhập và xuất Excel
 - [ ] Triển khai lại Render, ảnh cũ vẫn hiện.
 - [ ] Mở tệp xuất bằng Excel thật: tiếng Việt không lỗi, nhập lại được.
 - [ ] Câu AI chưa duyệt không có trong ngân hàng.
+- [x] Hai lệnh kiểm thử đều đạt.
+
+### 4.6. Bộ đề và giao bài
+#### 4.6.1. Bảng
+- db/migrations/004-bo-de-bai-giao.sql
+- db/migrations/005-bai-lam.sql
+#### 4.6.2. Bộ đề và phiên bản
+- src/services/questions.js
+- src/services/quizSets.js
+- src/services/sets.js
+- src/routes/sets.js
+#### 4.6.3. Chọn câu tự động
+- src/services/grading.js
+#### 4.6.4. Mã ôn tập
+- src/routes/me.js
+#### 4.6.5. Loại đề
+- src/services/sets.js
+#### 4.6.6. Thư nhắc
+- src/services/assignmentEmails.js
+#### 4.6.7. Giao, sửa và huỷ bài
+- src/services/assignments.js
+- src/services/myAssignments.js
+- src/routes/assignments.js
+#### 4.6.8. Chia sẻ và sao chép
+- src/routes/sets.js
+#### 4.6.9. AI soát đề
+- src/services/aiReview.js
+- src/routes/ai.js
+#### 4.6.10. Cập nhật phần hiện có
+- src/routes/classes.js
+- src/routes/myClasses.js
+- src/services/dashboard.js
+- src/app.js
+#### 4.6.11. Kiểm thử
+- tests/db/helpers.js
+- tests/db/05-bo-de-giao-bai.test.js
+
+**Kết quả:**
+- [ ] Tạo được đề kiểm tra và đề ôn tập từ màn hình M11.
+- [ ] In được bản có đáp án và không có đáp án từ M12.
+- [ ] Giao bài cho lớp: sinh viên của lớp thấy bài, sinh viên ngoài lớp không thấy.
+- [ ] Tab Email nhắc hiện đúng giờ gửi theo giờ Việt Nam.
 - [x] Hai lệnh kiểm thử đều đạt.
 ## 5. Cấu hình cho WSL
 
