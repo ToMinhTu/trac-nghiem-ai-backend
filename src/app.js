@@ -2,9 +2,13 @@ import express from 'express';
 import { pool } from './db.js';
 import { cors } from './middleware/cors.js';
 import { errorHandler, HttpError } from './middleware/errors.js';
-import { authRouter } from './routes/auth.js'
-import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js'
-import { meRouter } from './routes/me.js'
+import { authRouter } from './routes/auth.js';
+import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js';
+import { classesRouter, classRequestsRouter } from './routes/classes.js';
+import { materialsRouter } from './routes/materials.js';
+import { meRouter } from './routes/me.js';
+import { myClassesRouter } from './routes/myClasses.js';
+import { notificationsRouter } from './routes/notifications.js';
 
 export const app = express();
 
@@ -29,7 +33,13 @@ app.use('/api/auth', authRouter);
 app.use('/api/catalog', catalogRouter);
 app.use('/api/subjects', subjectsRouter);
 app.use('/api/topics', topicsRouter);
+// Các đường dẫn con của /api/me phải đứng trước meRouter.
+app.use('/api/me', myClassesRouter);
 app.use('/api/me', meRouter);
+app.use('/api/classes', classesRouter);
+app.use('/api/class-requests', classRequestsRouter);
+app.use('/api/materials', materialsRouter);
+app.use('/api/notifications', notificationsRouter);
 
 app.use((req, res) => {
   throw new HttpError(404, 'Không tìm thấy đường dẫn');

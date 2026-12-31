@@ -40,3 +40,16 @@ export async function createUser(role, columns = {}) {
     const id = await insert(pool, 'users', { full_name: unique('Người '), email, password_hash: 'x', role, ...place, ...columns });
     return { id, email, role, token: createToken({ id, role, tokenVersion: 0 }) };
 }
+
+// Một lớp của teacher với các sinh viên đã được nhận.
+export async function createClass(teacher, students = []) {
+    const { subjectId } = await findTerm();
+    const found = await ok(api.post(teacher, '/classes', { name: unique('Lớp '), subjectId }), 201);
+    for (const student of students) {
+        await pool.query("INSERT INTO class_members (class_id, student_id, joined_at) VALUES ($1, $2, NOW() - INTERVAL '30 days')", [
+            found.id,
+            student.id,
+        ]);
+    }
+    return found;
+}
