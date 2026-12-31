@@ -1,0 +1,9 @@
+Kiểm thử phần mềm là quá trình thực thi chương trình nhằm tìm ra lỗi và đánh giá mức độ đáp ứng yêu cầu. Kiểm thử có thể cho thấy phần mềm có lỗi, nhưng không thể chứng minh phần mềm hoàn toàn không có lỗi.
+
+Kiểm thử hộp đen thiết kế ca kiểm thử dựa trên đặc tả yêu cầu, không cần biết cấu trúc mã nguồn. Hai kỹ thuật hộp đen thường dùng là phân vùng tương đương và phân tích giá trị biên. Phân vùng tương đương chia dữ liệu vào thành các nhóm được xử lý giống nhau và chọn một giá trị đại diện cho mỗi nhóm. Phân tích giá trị biên chọn các giá trị nằm tại và sát ranh giới của các nhóm, vì lỗi thường xuất hiện ở đó.
+
+Kiểm thử hộp trắng thiết kế ca kiểm thử dựa trên cấu trúc bên trong của mã nguồn. Bao phủ câu lệnh yêu cầu mỗi câu lệnh được thực thi ít nhất một lần. Bao phủ nhánh yêu cầu mỗi nhánh đúng và sai của từng điều kiện được thực thi ít nhất một lần. Đạt bao phủ nhánh thì cũng đạt bao phủ câu lệnh, nhưng điều ngược lại không luôn đúng.
+
+Theo mức độ, kiểm thử gồm bốn mức. Kiểm thử đơn vị kiểm tra từng hàm hoặc lớp riêng lẻ và thường do lập trình viên thực hiện. Kiểm thử tích hợp kiểm tra sự phối hợp giữa các đơn vị. Kiểm thử hệ thống kiểm tra toàn bộ hệ thống so với đặc tả. Kiểm thử chấp nhận do khách hàng hoặc người dùng thực hiện để quyết định có tiếp nhận sản phẩm hay không.
+
+Kiểm thử hồi quy là chạy lại các ca kiểm thử sau khi sửa mã nguồn, nhằm bảo đảm thay đổi không làm hỏng chức năng đã chạy đúng trước đó. Vì phải lặp lại nhiều lần, kiểm thử hồi quy rất phù hợp để tự động hóa.

@@ -53,3 +53,23 @@ export async function createClass(teacher, students = []) {
     }
     return found;
 }
+
+export const makeQuestion = (topicId, changes = {}) => ({
+    type: 'single',
+    content: unique('Câu hỏi '),
+    difficulty: 'easy',
+    explanation: 'Lời giải bí mật',
+    topicId,
+    options: ['Đúng rồi', 'Sai một', 'Sai hai', 'Sai ba'].map((content, index) => ({ content, isCorrect: index === 0 })),
+    ...changes,
+});
+
+export async function createTopic(teacher, name = unique('Chương ')) {
+    const { subjectId } = await findTerm();
+    return ok(api.post(teacher, '/topics', { subjectId, name }), 201);
+}
+
+export async function createQuestions(teacher, topicId, count, changes) {
+    const questions = Array.from({ length: count }, () => makeQuestion(topicId, changes));
+    return (await ok(api.post(teacher, '/questions', { questions }), 201)).ids;
+}
