@@ -105,7 +105,33 @@ Lớp của tôi
 | `GET /me/classes/:id`    | Thông tin lớp, thông báo, tài liệu. Lịch kiểm tra thêm ở giai đoạn 5, điểm ở giai đoạn 7 |
 | `GET /me/class-requests` | Yêu cầu đang chờ hoặc bị từ chối, kèm lý do                                              |
 | `DELETE /materials/:id`  | Giáo viên, chỉ ẩn đi                                                                     |
+**Ngân hàng câu hỏi**
 
+Thêm, sửa, lọc và xoá câu hỏi
+
+| API                      | Nhận                                                                      | Trả                                               |
+| ------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------- |
+| `GET /questions`         | `subjectId`, `topicId`, `difficulty`, `type`, `source`, `keyword`, `page` | `{ "items": [...], "total": 45, "pageSize": 20 }` |
+| `POST /questions`        | `{ "questions": [...], "source": "manual", "allowDuplicates": false }`    | 201 `{ "ids": [12, 13] }`                         |
+| `PUT /questions/:id`     | Một câu hỏi                                                               | Câu sau khi sửa                                   |
+| `POST /questions/delete` | `{ "ids": [12, 13] }`                                                     | `{ "deleted": 2 }`                                |
+| `POST /questions/images` | Nội dung tệp ảnh                                                          | 201 `{ "imagePath": "/api/images/....png" }`      |
+
+Nhập và xuất Excel
+
+| API                              | Ghi chú                                          |
+| -------------------------------- | ------------------------------------------------ |
+| `GET /questions/template`        | Tệp mẫu có dòng ví dụ                            |
+| `POST /questions/import/preview` | Trả từng dòng kèm lỗi và báo trùng. Không lưu gì |
+| `POST /questions/import`         | Kiểm tra lại từ đầu rồi mới lưu                  |
+| `GET /questions/export`          | Cùng bộ lọc với danh sách, cùng cột với tệp mẫu  |
+Đọc tài liệu và sinh câu hỏi bằng AI
+
+| API                                    | Ghi chú                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `POST /documents?fileName=chuong1.pdf` | Gửi thẳng nội dung tệp PDF hoặc DOCX, tối đa 10 MB. Trả `{ "id", "fileName", "text" }` |
+| `POST /ai/generate-questions`          | 5-20 câu từ văn bản 100-30.000 ký tự                                                   |
+| `POST /ai/regenerate-question`         | Soạn lại một câu nháp                                                                  |
 ## 4. Cấu trúc backend quiz-ai
 ### 4.1. File cấu hình và kết nối
 #### 4.1.1 File cấu hình và kết nối
@@ -210,6 +236,41 @@ Lớp của tôi
 - [ ] Hai tài khoản đi trọn luồng: xin vào, từ chối, gửi lại, nhận. Cả hai đều thấy thông báo (T32).
 - [ ] Kết quả API của sinh viên không có `joinCode` và email của bạn cùng lớp.
 - [ ] Lớp đã lưu trữ không nhận thêm sinh viên.
+- [x] Hai lệnh kiểm thử đều đạt.
+
+### 4.5. Ngân hàng câu hỏi
+#### 4.5.1. Bảng
+- db/migrations/003-cau-hoi.sql
+#### 4.5.2. Quy tắc kiểm tra câu hỏi
+- src/services/questionInput.js
+#### 4.5.3. Thêm, sửa, lọc và xoá câu
+- src/services/snapshot.js
+- src/services/questions.js
+- src/routes/questions.js
+#### 4.5.4. Tìm kiếm
+#### 4.5.5. Ảnh câu hỏi
+- src/services/images.js
+- src/routes/images.js
+#### 4.5.6. Nhập và xuất Excel
+- src/services/questionFiles.js
+- src/routes/questionFiles.js
+#### 4.5.7. Một cửa cho lời gọi AI
+- src/services/aiGuard.js
+#### 4.5.8. Đọc tài liệu và sinh câu hỏi bằng AI
+- src/services/gemini.js
+- src/services/aiQuestions.js
+- src/services/documents.js
+- src/routes/documents.js
+- src/routes/ai.js
+- scripts/ai-check.js
+#### 4.5.9. Kiểm thử
+- tests/db/04-cau-hoi.test.js
+
+**Kết quả:**
+- [ ] Thêm được cả ba loại câu từ màn hình M6, kèm ảnh.
+- [ ] Triển khai lại Render, ảnh cũ vẫn hiện.
+- [ ] Mở tệp xuất bằng Excel thật: tiếng Việt không lỗi, nhập lại được.
+- [ ] Câu AI chưa duyệt không có trong ngân hàng.
 - [x] Hai lệnh kiểm thử đều đạt.
 ## 5. Cấu hình cho WSL
 

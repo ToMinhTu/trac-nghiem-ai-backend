@@ -1,0 +1,9 @@
+Quy trình phần mềm là tập hợp các hoạt động cần thiết để tạo ra một sản phẩm phần mềm. Bốn hoạt động cơ bản có trong mọi quy trình là đặc tả, phát triển, thẩm định và tiến hóa phần mềm.
+
+Mô hình thác nước thực hiện các pha lần lượt: phân tích yêu cầu, thiết kế, lập trình, kiểm thử, triển khai và bảo trì. Về nguyên tắc, pha sau chỉ bắt đầu khi pha trước đã hoàn thành và có tài liệu được phê duyệt. Mô hình này phù hợp khi yêu cầu rõ ràng và ít thay đổi. Nhược điểm chính là khó đáp ứng thay đổi yêu cầu và khách hàng chỉ thấy sản phẩm chạy được ở giai đoạn muộn.
+
+Phát triển tăng dần chia hệ thống thành nhiều phần tăng trưởng. Mỗi phần bổ sung một số chức năng và có thể giao cho khách hàng dùng sớm. Nhờ vậy, nhóm nhận được phản hồi sớm và chi phí thay đổi yêu cầu thấp hơn so với mô hình thác nước. Nhược điểm là cấu trúc hệ thống dễ xuống cấp nếu không dành thời gian tái cấu trúc mã nguồn.
+
+Scrum là một khung làm việc linh hoạt. Công việc được chia thành các Sprint có độ dài cố định, không quá một tháng. Product Owner chịu trách nhiệm sắp xếp thứ tự ưu tiên trong Product Backlog. Scrum Master giúp nhóm hiểu và áp dụng đúng Scrum, không phải là người giao việc cho từng thành viên. Developers là những người trực tiếp tạo ra phần tăng trưởng sản phẩm trong mỗi Sprint.
+
+Daily Scrum là buổi họp tối đa 15 phút mỗi ngày để kiểm tra tiến độ hướng tới mục tiêu Sprint. Sprint Review diễn ra ở cuối Sprint để xem xét kết quả cùng các bên liên quan. Sprint Retrospective diễn ra sau Sprint Review để nhóm tìm cách cải thiện cách làm việc ở Sprint tiếp theo.

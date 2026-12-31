@@ -1,0 +1,9 @@
+Yêu cầu phần mềm mô tả những dịch vụ mà hệ thống phải cung cấp và các ràng buộc khi vận hành. Yêu cầu thường được chia thành yêu cầu chức năng và yêu cầu phi chức năng.
+
+Yêu cầu chức năng mô tả hệ thống phải làm gì, ví dụ "giáo viên có thể tạo đề kiểm tra từ ngân hàng câu hỏi". Yêu cầu phi chức năng mô tả các ràng buộc về chất lượng như hiệu năng, bảo mật, độ tin cậy và tính dễ dùng. Yêu cầu phi chức năng thường áp dụng cho toàn hệ thống thay vì một chức năng riêng lẻ, nên vi phạm một yêu cầu phi chức năng có thể làm cả hệ thống không dùng được.
+
+Một yêu cầu tốt phải kiểm chứng được. Câu "hệ thống phải chạy nhanh" không kiểm chứng được vì không có số đo. Câu "95% yêu cầu tìm kiếm trả kết quả trong vòng 2 giây" kiểm chứng được vì có thể đo và so sánh.
+
+Quy trình kỹ nghệ yêu cầu gồm thu thập, phân tích, đặc tả và thẩm định yêu cầu. Thu thập yêu cầu có thể dùng phỏng vấn, quan sát, bảng hỏi hoặc bản mẫu. Quan sát giúp phát hiện những yêu cầu ngầm mà người dùng quen làm nên không nghĩ đến việc nói ra. Thẩm định yêu cầu kiểm tra xem tài liệu có mô tả đúng điều khách hàng cần hay không. Lỗi yêu cầu phát hiện càng muộn thì chi phí sửa càng cao, vì phải sửa cả thiết kế, mã nguồn và ca kiểm thử liên quan.
+
+Biểu đồ ca sử dụng thể hiện các tác nhân và những chức năng mà tác nhân dùng. Tác nhân là vai trò bên ngoài hệ thống, có thể là con người hoặc một hệ thống khác. Quan hệ include dùng khi một ca sử dụng luôn cần thực hiện một ca sử dụng khác. Quan hệ extend dùng khi một ca sử dụng chỉ bổ sung hành vi trong một số điều kiện nhất định.

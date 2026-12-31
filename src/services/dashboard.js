@@ -45,6 +45,7 @@ function getTeacherTasks(id) {
          WHERE c.teacher_id = $1 AND r.status = 'pending' AND c.is_archived = FALSE`,
                 [id]
             ),
+        questionCount: () => count('SELECT COUNT(*) AS total FROM questions WHERE owner_id = $1 AND deleted_at IS NULL', [id]),
     };
 }
 

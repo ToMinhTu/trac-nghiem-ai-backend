@@ -2,28 +2,27 @@ import express from 'express';
 import { pool } from './db.js';
 import { cors } from './middleware/cors.js';
 import { errorHandler, HttpError } from './middleware/errors.js';
+import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js';
 import { classesRouter, classRequestsRouter } from './routes/classes.js';
+import { documentsRouter } from './routes/documents.js';
+import { imagesRouter } from './routes/images.js';
 import { materialsRouter } from './routes/materials.js';
 import { meRouter } from './routes/me.js';
 import { myClassesRouter } from './routes/myClasses.js';
 import { notificationsRouter } from './routes/notifications.js';
+import { questionFilesRouter } from './routes/questionFiles.js';
+import { questionsRouter } from './routes/questions.js';
 
 export const app = express();
 
 app.disable('x-powered-by');
-app.set('trust proxy', 1); // Render đứng trước BE một lớp proxy
-app.use(cors)
+app.set('trust proxy', 1); // Render đứng trước backend một lớp proxy
+app.use(cors);
 app.use(express.json({ limit: '1mb' }));
 
-app.get("/", (req, res) => {
-  res.status(200).json({
-    message: "Backend is running!"
-  });
-});
-
-// Render call api này để check BE sẵn sàng
+// Render gọi đường dẫn này để biết backend đã sẵn sàng.
 app.get('/api/health', async (req, res) => {
   await pool.query('SELECT 1');
   res.json({ status: 'ok' });
@@ -40,9 +39,13 @@ app.use('/api/classes', classesRouter);
 app.use('/api/class-requests', classRequestsRouter);
 app.use('/api/materials', materialsRouter);
 app.use('/api/notifications', notificationsRouter);
+app.use('/api/images', imagesRouter);
+app.use('/api/questions', questionFilesRouter);
+app.use('/api/questions', questionsRouter);
+app.use('/api/documents', documentsRouter);
+app.use('/api/ai', aiRouter);
 
 app.use((req, res) => {
   throw new HttpError(404, 'Không tìm thấy đường dẫn');
 });
-
 app.use(errorHandler);
