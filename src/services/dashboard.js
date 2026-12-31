@@ -38,11 +38,19 @@ const hasClass = async (studentId) =>
 
 function getTeacherTasks(id) {
     return {
+        classCount: () => count('SELECT COUNT(*) AS total FROM classes WHERE teacher_id = $1 AND is_archived = FALSE', [id]),
+        pendingRequests: () =>
+            count(
+                `SELECT COUNT(*) AS total FROM class_requests r JOIN classes c ON c.id = r.class_id
+         WHERE c.teacher_id = $1 AND r.status = 'pending' AND c.is_archived = FALSE`,
+                [id]
+            ),
     };
 }
 
 function getStudentTasks(id, mode) {
     const common = {
+        hasClass: () => hasClass(id),
     };
     if (mode === 'test') {
         return {

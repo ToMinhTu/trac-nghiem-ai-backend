@@ -64,6 +64,47 @@ Tài khoản Admin demo:
 | `PATCH /me`                                         | Sinh viên: họ tên, năm sinh, trường, mã số, nơi học. Giáo viên, quản trị viên: họ tên và năm sinh                                                                                                                                                                                 |
 | `POST /auth/change-password`                        | `{ "currentPassword": "...", "newPassword": "..." }`<br>- Sai mật khẩu hiện tại thì trả 400, **không phải 401**, vì giao diện tự đăng xuất khi nhận 401.<br>- `token_version` tăng 1, nên máy khác bị thoát ở yêu cầu tiếp theo. Máy đang dùng nhận token mới nên không bị thoát. |
 | `GET /me/dashboard?mode=practice` hoặc `?mode=test` | Xem trang chủ, trả về danh sách môn của ngành.                                                                                                                                                                                                                                    |
+**Lớp học và thông báo**
+
+Thông báo
+
+| API                        | Ghi chú                                                        |
+| -------------------------- | -------------------------------------------------------------- |
+| `GET /notifications`       | `{ "unreadCount": 3, "items": [...] }`, tối đa 50 mục mới nhất |
+| `POST /notifications/read` | Nhận `{ "ids": [1, 2] }` hoặc `{ "all": true }`, trả 204       |
+Lớp, xin vào và duyệt
+
+| API                                                                             | Ai dùng                       | Ghi chú                                                 |
+| ------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------- |
+| `GET, POST /classes`                                                            | Giáo viên                     | Tạo: `{ "name", "subjectId", "termName" }`              |
+| `GET, PATCH /classes/:id`                                                       | Giáo viên                     | Sửa `name`, `termName`, `isLocked`, `isArchived`        |
+| `POST /classes/:id/reset-code`                                                  | Giáo viên                     | Trả `{ "joinCode": "K7M2QX" }`. Thành viên cũ vẫn còn   |
+| `GET /classes/lookup?code=`                                                     | Sinh viên                     | Tên lớp, môn, giáo viên, `isLocked`, `isMember`         |
+| `POST /class-requests`                                                          | Sinh viên                     | `{ "code", "fullName", "studentCode" }`, trả 201        |
+| `DELETE /class-requests/:id`                                                    | Sinh viên                     | Hủy yêu cầu đang chờ                                    |
+| `POST /classes/:id/leave`                                                       | Sinh viên                     | 204                                                     |
+| `GET /classes/:id/requests`                                                     | Giáo viên                     | Yêu cầu đang chờ                                        |
+| `POST /classes/:id/requests/review`                                             | Giáo viên                     | `{ "ids", "action": "accept" hoặc "reject", "reason" }` |
+| `GET /classes/:id/members?keyword=`                                             | Giáo viên                     | Tìm theo mã số, họ tên, email                           |
+| `DELETE /classes/:id/members/:userId`                                           | Giáo viên                     | Bài làm và điểm cũ vẫn giữ                              |
+| `GET, POST /classes/:id/posts`; `DELETE /classes/:id/posts/:postId`             | Giáo viên; thành viên chỉ đọc | Thông báo của lớp                                       |
+| `GET, POST /classes/:id/materials`; `DELETE /classes/:id/materials/:materialId` | Giáo viên; thành viên chỉ đọc | Bỏ khỏi lớp không xóa tài liệu gốc                      |
+Tài liệu ôn
+
+| API                           | Ai dùng                                      |
+| ----------------------------- | -------------------------------------------- |
+| `GET, POST /materials`        | Giáo viên: tài liệu mình đã đăng, đăng mới   |
+| `GET /materials/:id`          | Giáo viên, sinh viên. Không xét ngành (QT16) |
+| `PUT /materials/:id/progress` | Sinh viên, nhận `{ "isDone": true }`         |
+| `DELETE /materials/:id`       | Giáo viên, chỉ ẩn đi                         |
+Lớp của tôi
+
+| API                      | Trả                                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------------------- |
+| `GET /me/classes`        | Các lớp đã vào, **không có** `joinCode`                                                  |
+| `GET /me/classes/:id`    | Thông tin lớp, thông báo, tài liệu. Lịch kiểm tra thêm ở giai đoạn 5, điểm ở giai đoạn 7 |
+| `GET /me/class-requests` | Yêu cầu đang chờ hoặc bị từ chối, kèm lý do                                              |
+| `DELETE /materials/:id`  | Giáo viên, chỉ ẩn đi                                                                     |
 
 ## 4. Cấu trúc backend quiz-ai
 ### 4.1. File cấu hình và kết nối
@@ -145,8 +186,31 @@ Tài khoản Admin demo:
 - [x] Hai lệnh kiểm thử đều đạt.
 
 ### 4.4. Lớp học và thông báo
+#### 4.4.1. Bảng
+- db/migrations/002-lop-hoc-thong-bao.sql
+#### 4.4.2. Mã không trùng nhau
+- src/services/codes.js
+#### 4.4.3. Thông báo trên web
+- src/services/notifications.js
+- src/routes/notifications.js
+#### 4.4.4. Lớp, xin vào và duyệt
+- src/services/classes.js
+- src/services/classRequests.js
+- src/routes/classes.js
+#### 4.4.5. Tài liệu ôn
+- src/routes/materials.js
+#### 4.4.6. Lớp của tôi
+- src/routes/myClasses.js
+#### 4.4.7. Trang chủ
+- src/services/dashboard.js
+#### 4.4.8. Kiểm thử
+- tests/db/03-lop-hoc.test.js
 
-
+**Kết quả:**
+- [ ] Hai tài khoản đi trọn luồng: xin vào, từ chối, gửi lại, nhận. Cả hai đều thấy thông báo (T32).
+- [ ] Kết quả API của sinh viên không có `joinCode` và email của bạn cùng lớp.
+- [ ] Lớp đã lưu trữ không nhận thêm sinh viên.
+- [x] Hai lệnh kiểm thử đều đạt.
 ## 5. Cấu hình cho WSL
 
 ### 5.1. Lấy IP của Windows host từ Arch WSL:
