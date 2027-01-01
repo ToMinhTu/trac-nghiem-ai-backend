@@ -34,8 +34,18 @@ catalogRouter.get('/course-terms', async (req, res) => {
     res.json(rows);
 });
 
+// Không có majorId: trả Catalog theo API-CAN-CO.md (số năm của từng bậc, môn đại cương). Ô chọn nơi học dùng cách này.
+// Có majorId: trả các môn của ngành đó.
 catalogRouter.get('/', async (req, res) => {
-    const { majorId } = z.object({ majorId: idSchema }).parse(req.query);
+    const { majorId } = z.object({ majorId: idSchema.optional() }).parse(req.query);
+    if (!majorId) {
+        const { rows } = await pool.query(
+            `SELECT DISTINCT s.name FROM course_terms ct JOIN subjects s ON s.id = ct.subject_id
+     WHERE ct.category = 'general' AND s.is_active ORDER BY s.name`
+        );
+        res.json({ years: YEARS, generalSubjects: rows.map((row) => row.name) });
+        return;
+    }
     const { rows } = await pool.query(
         `SELECT ct.id AS "courseTermId", s.id AS "subjectId", s.name AS "subjectName", ct.category,
        ct.year_no AS "yearNo", ct.term_no AS "termNo"

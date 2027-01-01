@@ -1,5 +1,7 @@
 import { pool } from '../db.js';
+import { listWrongQuestions } from '../routes/attempts.js';
 import { startOfVietnamDay } from './aiGuard.js';
+import { getCurrentCourse, getNextMaterial } from './profileStats.js';
 import { getMyAssignments } from './myAssignments.js';
 
 // Chạy mọi ô số liệu cùng lúc. Ô nào lỗi thì tên ô đó nằm trong failed, các ô khác vẫn hiện (A5).
@@ -134,6 +136,51 @@ async function getTestDashboard(studentId) {
     };
 }
 
+// Lượt ôn đang làm dở (không phải bài kiểm tra), hoặc null. Lượt đã hết giờ không tính.
+async function getDoingPractice(studentId) {
+    const { rows } = await pool.query(
+        `SELECT t.id AS "attemptId", COALESCE(a.title, 'Luyện câu sai') AS title
+     FROM attempts t LEFT JOIN assignments a ON a.id = t.assignment_id
+     WHERE t.student_id = $1 AND t.submitted_at IS NULL AND (a.id IS NULL OR a.kind <> 'test')
+       AND (t.expires_at IS NULL OR t.expires_at > NOW())
+     ORDER BY t.started_at DESC LIMIT 1`,
+        [studentId]
+    );
+    return rows[0] ?? null;
+}
+
+// Lượt đã nộp gần nhất có điểm và đã được hiện. Không có thì null.
+async function getLastResult(studentId) {
+    const { rows } = await pool.query(
+        `SELECT t.id AS "attemptId", COALESCE(a.title, 'Luyện câu sai') AS title,
+            t.score::float AS score, t.submitted_at AS "submittedAt"
+     FROM attempts t LEFT JOIN assignments a ON a.id = t.assignment_id
+     WHERE t.student_id = $1 AND t.submitted_at IS NOT NULL AND t.score IS NOT NULL
+       AND (t.assignment_id IS NULL OR a.result_release = 'submit' OR a.closes_at <= NOW())
+     ORDER BY t.submitted_at DESC LIMIT 1`,
+        [studentId]
+    );
+    return rows[0] ?? null;
+}
+
+// Các ô số liệu và việc nên làm của trang chủ ôn tập, đúng PracticeDashboard trong API-CAN-CO.md.
+function getPracticeTasks(id) {
+    return {
+        course: () => getCurrentCourse(id),
+        nextItem: async () => {
+            const course = await getCurrentCourse(id);
+            return course ? getNextMaterial(id, course.courseTermId) : null;
+        },
+        doing: () => getDoingPractice(id),
+        lastResult: () => getLastResult(id),
+        doneCount: () => count('SELECT COUNT(*) AS total FROM attempts WHERE student_id = $1 AND submitted_at IS NOT NULL', [id]),
+        wrongCount: async () => (await listWrongQuestions(id)).length,
+        waitingTestCount: async () => (await getTestDashboard(id)).waitingTestCount,
+        // Chưa có bảng đóng góp, nên luôn là 0
+        sentContributionCount: () => 0,
+    };
+}
+
 function getStudentTasks(id, mode) {
     const common = {
         hasClass: () => hasClass(id),
@@ -146,6 +193,7 @@ function getStudentTasks(id, mode) {
     return {
         ...common,
         subjects: () => getSubjects(id),
+        ...getPracticeTasks(id),
     };
 }
 

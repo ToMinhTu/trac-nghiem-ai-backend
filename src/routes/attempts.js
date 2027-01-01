@@ -390,12 +390,13 @@ attemptsRouter.post('/:id/submit', async (req, res) => {
 
 // ---------- Luyện câu sai (mount tại /api/me) ----------
 
+// Router này mount ở /api/me, nên guard đặt theo từng route. Dùng .use sẽ chặn cả giáo viên ở mọi đường dẫn /api/me.
 export const reviewRouter = Router();
-reviewRouter.use(requireRole('student'));
+const requireStudent = requireRole('student');
 
 // Câu sai gần nhất của sinh viên. Tính cả lượt luyện câu sai, nên câu làm đúng ở lần luyện sẽ rời danh sách.
 // Lượt làm bài chỉ tính khi đã nộp và được phép xem đáp án.
-async function listWrongQuestions(studentId, { subjectId = null, topicName = null } = {}) {
+export async function listWrongQuestions(studentId,{ subjectId = null, topicName = null } = {}) {
     const { rows } = await pool.query(
         `WITH latest AS (
        SELECT DISTINCT ON (aa.version_question_id) aa.version_question_id AS "id", aa.is_correct AS "isCorrect", vq.snapshot,
@@ -429,7 +430,7 @@ async function listWrongQuestions(studentId, { subjectId = null, topicName = nul
         .filter((q) => (!subjectId || q.subjectId === subjectId) && (!topicName || q.topicName === topicName));
 }
 
-reviewRouter.get('/wrong-questions', async (req, res) => {
+reviewRouter.get('/wrong-questions', requireStudent, async (req, res) => {
     res.json(await listWrongQuestions(req.user.id));
 });
 
@@ -440,7 +441,7 @@ const reviewSchema = z.object({
 });
 
 // Tạo một lượt luyện câu sai từ danh sách câu sai. Không thuộc bài nào nên không có điểm và không có giờ.
-reviewRouter.post('/review-attempts', async (req, res) => {
+reviewRouter.post('/review-attempts', requireStudent, async (req, res) => {
     const { subjectId, topicName, count } = reviewSchema.parse(req.body);
     const candidates = await listWrongQuestions(req.user.id, { subjectId, topicName });
     if (!candidates.length) throw new HttpError(409, 'Không còn câu sai nào cần luyện');

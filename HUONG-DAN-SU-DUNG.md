@@ -185,7 +185,11 @@ Gồm ba mục:
 
 ### 3.7. Hồ sơ (`/profile`)
 
-- Sửa họ tên và năm sinh.
+Đầu trang hiện ảnh đại diện, họ tên, email, ngày tham gia và danh sách lớp (lớp đang dạy, chưa lưu trữ).
+
+Hai tab:
+- **Hoạt động**: tỷ lệ nộp bài kiểm tra của các lớp, điểm trung bình của sinh viên trong bài kiểm tra, số đề đã công khai trên tổng số đề và số câu hỏi, cùng tỷ lệ nộp từng bài (bấm tên bài để mở).
+- **Thông tin tài khoản**: sửa họ tên và năm sinh.
 - Đổi mật khẩu: sai mật khẩu hiện tại thì báo lỗi. Sau khi đổi, các máy khác bị đăng xuất ở lần thao tác tiếp theo. Máy đang dùng vẫn giữ phiên.
 - Đặt mã ôn tập (xem mục 3.4).
 
@@ -276,7 +280,13 @@ Sinh viên không có mã riêng cho bài kiểm tra. Vào bài từ trang lớp
 
 ### 4.10. Hồ sơ (`/profile`)
 
-- Sửa họ tên, năm sinh, trường, mã số, nơi học (sinh viên).
+Đầu trang hiện họ tên, bậc học, ngành, năm học, mã số sinh viên, email, ngày tham gia và danh sách lớp đã vào.
+
+Hai tab:
+- **Kết quả học**: tiến độ môn của năm đang học (nếu môn đã có tài liệu), tỷ lệ trả lời đúng, điểm trung bình, danh sách bài đã làm (lọc theo loại), mức nắm vững theo chủ đề, và số câu làm trong 7 ngày gần nhất.
+  - Điểm và đáp án chỉ hiện khi bài cho phép xem. Bài chưa đến lúc xem hiện "Chưa đến lúc xem kết quả".
+  - Bài ôn tập đang mở có nút "Làm lại".
+- **Thông tin tài khoản**: sửa họ tên, năm sinh, mã số sinh viên, bậc học, ngành, năm học, trường (sinh viên).
 - Đổi mật khẩu (xem mục 3.7).
 
 ---
@@ -337,9 +347,9 @@ Kết quả kiểm tra tự động qua trình duyệt Chrome, chạy trên dữ
 
 | # | Trang | Hiện tượng | Nguyên nhân (đã đọc mã) | Tác động |
 | --- | --- | --- | --- | --- |
-| 1 | Trang chủ, Hồ sơ của **giáo viên** | Báo "Bạn không có quyền dùng chức năng này". API `/api/me`, `/api/me/dashboard`, `/api/me/profile-stats` trả 403 | `src/routes/attempts.js` dòng 394: `reviewRouter.use(requireRole('student'))`. Router này được mount ở `app.use('/api/me', ...)` nên chặn mọi request `/api/me/*`, kể cả của giáo viên và quản trị viên | Giáo viên không xem được trang chủ và hồ sơ. Sửa: đưa `requireRole('student')` vào từng route của `reviewRouter`, thay vì `.use` cho cả router |
+| 1 | Trang chủ, Hồ sơ của **giáo viên** | Báo "Bạn không có quyền dùng chức năng này". API `/api/me` trả 403 | `reviewRouter.use(requireRole('student'))` chặn mọi `/api/me/*`. **Đã sửa:** guard đặt theo từng route (`src/routes/attempts.js`) | Đã sửa, hồ sơ giáo viên hiển thị. Trang chủ giáo viên chưa kiểm tra lại sau khi sửa |
 | 2 | Kho ôn tập (`/public-sets`, `/contributions`) | "Không tìm thấy đường dẫn". API `/api/public-sets` và `/api/contributions` trả 404 | Không có route tương ứng trong `src/routes` | Không mở được kho đề công khai, đóng góp |
-| 3 | Hồ sơ của **sinh viên** | Trang lỗi "Cannot read properties of undefined (reading 'length')" tại `ProfilePage.jsx` dòng 391. `/api/me/profile-stats` trả 404 | Không có route `profile-stats` | Sinh viên không vào được Hồ sơ |
+| 3 | Hồ sơ của **sinh viên** | Trang lỗi "Cannot read properties of undefined (reading 'length')". Tab thông tin báo "majorId: Phải là số" | **Đã sửa:** `GET /me` thiếu `classes` và `createdAt`; `GET /me/profile-stats` chưa có; `GET /catalog` không có `majorId` thì trả 400 | Đã sửa, cả hai tab Hồ sơ của sinh viên hiển thị. Phải khởi động lại backend để nhận thay đổi |
 | 4 | Tài liệu (`/subjects`) | "Không tìm thấy đường dẫn". `/api/course-terms?...` trả 404 | Không có route `course-terms` (trang chi tiết môn `/course-terms/:id` cũng chưa có) | Không xem theo môn được |
 | 5 | Lộ trình học | "Không tìm thấy đường dẫn". `/api/me/learning-path` trả 404 | Chưa có endpoint | Không xem được lộ trình |
 | 6 | Mọi trang của sinh viên | `GET /api/me/doing-attempt` trả 404 trên mọi trang | Không có route `doing-attempt` trong `src/routes` | Chưa rõ tác động. Cần kiểm tra luồng làm dở |

@@ -7,6 +7,7 @@ import { checkMajor, fullNameSchema, placeSchema, studentCodeSchema } from '../s
 import { birthYearSchema } from '../services/birthYear.js';
 import { getDashboard } from '../services/dashboard.js';
 import { getProfile } from '../services/users.js';
+import { getProfileStats } from '../services/profileStats.js';
 
 export const meRouter = Router();
 meRouter.use(requireRole('teacher', 'student', 'admin'));
@@ -46,6 +47,11 @@ meRouter.patch('/', async (req, res) => {
 meRouter.get('/dashboard', async (req, res) => {
     const { mode } = z.object({ mode: z.enum(['practice', 'test']).default('practice') }).parse(req.query);
     res.json(await getDashboard(req.user, mode));
+});
+
+// Số liệu trang Hồ sơ: StudentStats cho sinh viên, TeacherStats cho giáo viên.
+meRouter.get('/profile-stats', requireRole('teacher', 'student'), async (req, res) => {
+    res.json(await getProfileStats(req.user));
 });
 
 const practiceCodeSchema = z.object({
