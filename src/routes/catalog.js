@@ -18,6 +18,22 @@ catalogRouter.get('/majors', async (req, res) => {
     res.json(rows.map((row) => ({ ...row, years: YEARS[row.level] })));
 });
 
+// Các môn của một ngành trong một bậc học, dùng cho ô chọn môn ở trang AI tạo đề.
+catalogRouter.get('/course-terms', async (req, res) => {
+    const { level, majorId } = z.object({ level: z.enum(['college', 'university']), majorId: idSchema }).parse(req.query);
+    const { rows } = await pool.query(
+        `SELECT ct.id, m.level, m.id AS "majorId", m.name AS "majorName", ct.category AS kind,
+       s.name AS "subjectName", ct.year_no AS "studyYear", 'hk' || ct.term_no AS term
+     FROM course_terms ct
+     JOIN subjects s ON s.id = ct.subject_id
+     JOIN majors m ON m.id = ct.major_id
+     WHERE ct.major_id = $1 AND m.level = $2 AND s.is_active AND m.is_active
+     ORDER BY ct.year_no, ct.term_no, ct.id`,
+        [majorId, level]
+    );
+    res.json(rows);
+});
+
 catalogRouter.get('/', async (req, res) => {
     const { majorId } = z.object({ majorId: idSchema }).parse(req.query);
     const { rows } = await pool.query(
@@ -31,7 +47,13 @@ catalogRouter.get('/', async (req, res) => {
 });
 
 subjectsRouter.get('/', requireRole('teacher', 'student', 'admin'), async (req, res) => {
-    const { rows } = await pool.query('SELECT id, name FROM subjects WHERE is_active ORDER BY name');
+    // Mỗi môn kèm các chương đang dùng, theo đặc tả: [{ id, name, topics: [{ id, name }] }]
+    const { rows } = await pool.query(
+        `SELECT s.id, s.name,
+       COALESCE((SELECT json_agg(json_build_object('id', t.id, 'name', t.name) ORDER BY t.id)
+                 FROM topics t WHERE t.subject_id = s.id AND t.is_active), '[]'::json) AS topics
+     FROM subjects s WHERE s.is_active ORDER BY s.name`
+    );
     res.json(rows);
 });
 

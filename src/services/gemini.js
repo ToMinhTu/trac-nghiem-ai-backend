@@ -26,7 +26,7 @@ async function callGemini(prompt, schema, signal) {
     };
 }
 
-function toHttpError(err) {
+export function toHttpError(err) {
     if (err instanceof HttpError) return err;
     console.error('Gemini lỗi:', err.message);
     if (err.status === 429) return new HttpError(503, 'AI đã hết lượt gọi. Hãy thử lại sau.');

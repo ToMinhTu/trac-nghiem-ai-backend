@@ -18,6 +18,7 @@ import { withNewClassCode } from '../services/codes.js';
 import { idSchema, optional, parseId, toLike } from '../services/common.js';
 import { fullNameSchema, studentCodeSchema } from '../services/accountSchemas.js';
 import { notify } from '../services/notifications.js';
+import { ASSIGNMENT_SQL } from './assignments.js';
 
 export const classesRouter = Router();
 export const classRequestsRouter = Router();
@@ -25,6 +26,16 @@ export const classRequestsRouter = Router();
 const teacher = requireRole('teacher');
 const student = requireRole('student');
 const both = requireRole('teacher', 'student');
+
+// Trang lớp của giáo viên cần danh sách bài của lớp (trường assignments).
+async function ownClassDetail(classId, teacherId) {
+    const row = await findOwnClass(classId, teacherId);
+    const { rows } = await pool.query(
+        `${ASSIGNMENT_SQL} AND a.class_id = $1 AND a.practice_set_id IS NULL ORDER BY a.opens_at DESC, a.id DESC`,
+        [classId]
+    );
+    return { ...row, assignments: rows };
+}
 
 // ---------- Lớp của giáo viên (B1) ----------
 
@@ -51,7 +62,7 @@ classesRouter.post('/', teacher, async (req, res) => {
             join_code: code,
         })
     );
-    res.status(201).json(await findOwnClass(id, req.user.id));
+    res.status(201).json(await ownClassDetail(id, req.user.id));
 });
 
 // ---------- Sinh viên xin vào lớp (B2) ----------
@@ -129,7 +140,7 @@ classesRouter.post('/:id/leave', student, async (req, res) => {
 // ---------- Một lớp cụ thể ----------
 
 classesRouter.get('/:id', teacher, async (req, res) => {
-    res.json(await findOwnClass(parseId(req), req.user.id));
+    res.json(await ownClassDetail(parseId(req), req.user.id));
 });
 
 const updateSchema = z
@@ -155,7 +166,7 @@ classesRouter.patch('/:id', teacher, async (req, res) => {
     }
     const changes = Object.fromEntries(Object.entries(data).map(([name, value]) => [COLUMNS[name], value]));
     await update(pool, 'classes', id, changes);
-    res.json(await findOwnClass(id, req.user.id));
+    res.json(await ownClassDetail(id, req.user.id));
 });
 
 classesRouter.post('/:id/reset-code', teacher, async (req, res) => {

@@ -5,8 +5,8 @@ import { requireRole } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { idSchema, optional, pageSchema, parseId } from '../services/common.js';
 import { saveImage } from '../services/images.js';
-import { questionInputSchema, toCompareKey } from '../services/questionInput.js';
-import { checkTopics, insertQuestion, loadCompareKeys, searchQuestions, updateQuestion } from '../services/questions.js';
+import { namedQuestionSchema, questionInputSchema, toCompareKey } from '../services/questionInput.js';
+import { checkTopics, findOrCreateTopic, insertQuestion, loadCompareKeys, searchQuestions, updateQuestion } from '../services/questions.js';
 
 export const questionsRouter = Router();
 questionsRouter.use(requireRole('teacher'));
@@ -27,14 +27,24 @@ questionsRouter.get('/', async (req, res) => {
 });
 
 const createSchema = z.object({
-    questions: z.array(questionInputSchema).min(1).max(50),
+    questions: z.array(z.record(z.string(), z.unknown())).min(1).max(50),
     source: z.enum(['manual', 'ai']).default('manual'), // import và ai_web do server tự đặt
     allowDuplicates: z.boolean().default(false),
 });
 
+// Câu nhập tay có topicId. Câu do AI soạn có topicName và subjectId, chủ đề chưa có thì tạo mới (theo API-CAN-CO.md).
+function parseQuestion(item) {
+    if (item.topicId !== undefined) return questionInputSchema.parse(item);
+    const subjectId = z.int().positive().parse(item.subjectId);
+    return { ...namedQuestionSchema.parse(item), subjectId };
+}
+
 questionsRouter.post('/', async (req, res) => {
-    const { questions, source, allowDuplicates } = createSchema.parse(req.body);
-    await checkTopics(pool, questions.map((question) => question.topicId));
+    const body = createSchema.parse(req.body);
+    const source = body.source;
+    const allowDuplicates = body.allowDuplicates;
+    const questions = body.questions.map(parseQuestion);
+    await checkTopics(pool, questions.filter((question) => question.topicId !== undefined).map((question) => question.topicId));
     if (!allowDuplicates) {
         const existing = await loadCompareKeys(pool, req.user.id);
         const duplicates = questions
@@ -45,7 +55,10 @@ questionsRouter.post('/', async (req, res) => {
     // Một câu lỗi thì cả danh sách không được lưu.
     const ids = await withTransaction(async (conn) => {
         const saved = [];
-        for (const question of questions) saved.push(await insertQuestion(conn, req.user.id, question, source));
+        for (const question of questions) {
+            const topicId = question.topicId ?? (await findOrCreateTopic(conn, question.subjectId, question.topicName));
+            saved.push(await insertQuestion(conn, req.user.id, { ...question, topicId }, source));
+        }
         return saved;
     });
     res.status(201).json({ ids });

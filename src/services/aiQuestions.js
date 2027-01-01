@@ -94,17 +94,22 @@ ${wrapData('cau_da_co', avoid)}
 ${wrapData('tai_lieu', text)}`;
 }
 
+// Đổi câu AI thành dạng khớp API-CAN-CO.md: topicName, quoteFound, subjectId.
+function toDraft({ topic, sourceFound, quoteFound, ...question }, { subjectId, difficulty }) {
+    return { ...question, difficulty, topicName: topic, explanation: question.explanation ?? '', subjectId, quoteFound: quoteFound ?? sourceFound };
+}
+
 // D1: sinh câu từ tài liệu. usedContents là các câu đã có trong ngân hàng, để bỏ câu trùng.
 // Trả { data, inputTokens, outputTokens } để dùng trong useAi. options chỉ dùng khi kiểm thử.
-export async function generateFromText({ text, count, types, difficulty, usedContents = [] }, options = {}) {
+export async function generateFromText({ text, subjectId, count, types, difficulty, usedContents = [] }, options = {}) {
     const { mock = config.ai.mock, call } = options;
     if (mock) {
         const questions = Array.from({ length: count }, (_, index) => ({
             ...createMockQuestion({ type: types[index % types.length], difficulty, seed: nextSeed() }),
             sourceQuote: text.slice(0, 100),
-            sourceFound: true,
+            quoteFound: true,
         }));
-        return { data: { mock: true, questions, missing: 0 } };
+        return { data: { mock: true, questions: questions.map((q) => toDraft(q, { subjectId, difficulty })), missingCount: 0 } };
     }
     const schema = z.object({ questions: z.array(aiQuestionSchema) });
     // Chỉ gửi 50 câu gần nhất để prompt không quá dài. Việc lọc trùng ở dưới vẫn xét mọi câu.
@@ -120,12 +125,8 @@ export async function generateFromText({ text, count, types, difficulty, usedCon
     return {
         data: {
             mock: false,
-            missing: data.missing,
-            questions: data.questions.map((question) => ({
-                ...question,
-                difficulty,
-                sourceFound: isQuoteInText(question.sourceQuote, text),
-            })),
+            missingCount: data.missing,
+            questions: data.questions.map((question) => toDraft({ ...question, quoteFound: isQuoteInText(question.sourceQuote, text) }, { subjectId, difficulty })),
         },
         ...tokens,
     };

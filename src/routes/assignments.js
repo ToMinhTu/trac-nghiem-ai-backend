@@ -12,7 +12,7 @@ import { findOwnSet, listVersionQuestions } from '../services/sets.js';
 export const assignmentsRouter = Router();
 const teacher = requireRole('teacher');
 
-const ASSIGNMENT_SQL = `SELECT a.id, a.title, a.kind, a.class_id AS "classId", c.name AS "className",
+export const ASSIGNMENT_SQL = `SELECT a.id, a.title, a.kind, a.class_id AS "classId", c.name AS "className",
     v.set_id AS "setId", a.version_id AS "versionId", a.practice_set_id AS "practiceSetId",
     a.opens_at AS "opensAt", a.closes_at AS "closesAt", a.duration_minutes AS "durationMinutes",
     a.shuffle_questions AS "shuffleQuestions", a.shuffle_options AS "shuffleOptions",

@@ -51,6 +51,8 @@ const createSchema = infoSchema.extend({
 
 const filterSchema = z.object({
     shared: optional(queryBoolean),
+    // Theo đặc tả: scope=mine (bộ đề của mình) hoặc scope=shared (được chia sẻ với mình)
+    scope: optional(z.enum(['mine', 'shared'])),
     kind: optional(z.enum(['test', 'practice'])),
     subjectId: optional(idSchema),
     keyword: optional(z.string().trim().max(200)),
@@ -58,17 +60,18 @@ const filterSchema = z.object({
 
 // Mỗi giáo viên chỉ có vài chục bộ đề, nên lọc bằng JavaScript cho dễ đọc.
 setsRouter.get('/', teacher, async (req, res) => {
-    const { shared, kind, subjectId, keyword } = filterSchema.parse(req.query);
-    const sets = await listSets(req.user.id, { shared });
+    const { shared, scope, kind, subjectId, keyword } = filterSchema.parse(req.query);
+    const sets = await listSets(req.user.id, { shared: shared || scope === 'shared' });
     const text = keyword?.toLowerCase();
-    res.json(
-        sets.filter(
-            (set) =>
-                (!kind || set.kind === kind) &&
-                (!subjectId || set.subjectId === subjectId) &&
-                (!text || set.title.toLowerCase().includes(text))
-        )
+    const items = sets.filter(
+        (set) =>
+            (!kind || set.kind === kind) &&
+            (!subjectId || set.subjectId === subjectId) &&
+            (!text || set.title.toLowerCase().includes(text))
     );
+    // Theo đặc tả: { practiceCode, items }. Mã luyện tập là của giáo viên đang đăng nhập.
+    const { rows: [me] } = await pool.query('SELECT practice_code AS "practiceCode" FROM users WHERE id = $1', [req.user.id]);
+    res.json({ practiceCode: me?.practiceCode ?? null, items });
 });
 
 // Kèm theo các câu của phiên bản hiện tại.
@@ -77,7 +80,10 @@ async function getSetDetail(set, userId) {
 }
 
 setsRouter.post('/', teacher, async (req, res) => {
-    const id = await createSet(req.user.id, createSchema.parse(req.body));
+    // Trang tạo bộ đề gửi questions: [{ id, refresh }] theo SetInput, cũng nhận questionIds như trước.
+    const { questions, ...rest } = req.body ?? {};
+    const questionIds = rest.questionIds ?? (Array.isArray(questions) ? questions.map((q) => q?.id) : undefined);
+    const id = await createSet(req.user.id, createSchema.parse({ ...rest, questionIds }));
     res.status(201).json(await getSetDetail(await findOwnSet(id, req.user.id), req.user.id));
 });
 

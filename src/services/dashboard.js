@@ -1,4 +1,5 @@
 import { pool } from '../db.js';
+import { startOfVietnamDay } from './aiGuard.js';
 import { getMyAssignments } from './myAssignments.js';
 
 // Chạy mọi ô số liệu cùng lúc. Ô nào lỗi thì tên ô đó nằm trong failed, các ô khác vẫn hiện (A5).
@@ -18,7 +19,7 @@ async function collect(tasks) {
 
 async function count(sql, params) {
     const { rows: [row] } = await pool.query(sql, params);
-    return row.total;
+    return Number(row.total);
 }
 
 // Môn của ngành, môn của năm đang học đứng trước.
@@ -37,16 +38,68 @@ async function getSubjects(studentId) {
 const hasClass = async (studentId) =>
     (await count('SELECT COUNT(*) AS total FROM class_members WHERE student_id = $1', [studentId])) > 0;
 
-function getTeacherTasks(id) {
+// Trang chủ giáo viên, đúng dạng TeacherDashboard trong API-CAN-CO.md.
+// Chưa có bảng đóng góp và đề ôn bù nên hai ô đó trả 0 và null.
+async function getTeacherDashboard(id) {
+    const [questionCount, setCount, classCount, requests, openAssignments] = await Promise.all([
+        count('SELECT COUNT(*) AS total FROM questions WHERE owner_id = $1 AND deleted_at IS NULL', [id]),
+        count('SELECT COUNT(*) AS total FROM quiz_sets WHERE owner_id = $1 AND deleted_at IS NULL', [id]),
+        count('SELECT COUNT(*) AS total FROM classes WHERE teacher_id = $1 AND is_archived = FALSE', [id]),
+        pool.query(
+            `SELECT r.class_id AS "classId", COUNT(*) OVER () AS total
+         FROM class_requests r JOIN classes c ON c.id = r.class_id
+         WHERE c.teacher_id = $1 AND c.is_archived = FALSE AND r.status = 'pending'
+         ORDER BY c.id LIMIT 1`,
+            [id]
+        ),
+        pool.query(
+            `SELECT a.id, a.title, c.name AS "className",
+              (SELECT COUNT(*) FROM class_members m WHERE m.class_id = c.id) AS "memberCount",
+              (SELECT COUNT(DISTINCT t.student_id) FROM attempts t WHERE t.assignment_id = a.id AND t.submitted_at IS NOT NULL) AS "submittedCount",
+              a.closes_at AS "closesAt"
+         FROM assignments a JOIN classes c ON c.id = a.class_id
+         WHERE c.teacher_id = $1 AND c.is_archived = FALSE AND a.canceled_at IS NULL
+           AND a.opens_at <= NOW() AND (a.closes_at IS NULL OR a.closes_at > NOW())
+         ORDER BY a.closes_at ASC NULLS LAST, a.id`,
+            [id]
+        ),
+    ]);
+    const firstRequest = requests.rows[0];
     return {
-        classCount: () => count('SELECT COUNT(*) AS total FROM classes WHERE teacher_id = $1 AND is_archived = FALSE', [id]),
-        pendingRequests: () =>
-            count(
-                `SELECT COUNT(*) AS total FROM class_requests r JOIN classes c ON c.id = r.class_id
-         WHERE c.teacher_id = $1 AND r.status = 'pending' AND c.is_archived = FALSE`,
-                [id]
-            ),
-        questionCount: () => count('SELECT COUNT(*) AS total FROM questions WHERE owner_id = $1 AND deleted_at IS NULL', [id]),
+        questionCount,
+        setCount,
+        classCount,
+        pendingContributionCount: 0,
+        joinRequestCount: firstRequest ? Number(firstRequest.total) : 0,
+        joinRequestClassId: firstRequest?.classId ?? null,
+        makeupAssignmentId: null,
+        openAssignments: openAssignments.rows.map((row) => ({
+            ...row,
+            memberCount: Number(row.memberCount),
+            submittedCount: Number(row.submittedCount),
+        })),
+    };
+}
+
+// Trang chủ quản trị viên, đúng dạng AdminDashboard. Số lượt AI tính theo ngày giờ Việt Nam.
+async function getAdminDashboard() {
+    const today = startOfVietnamDay();
+    const [userCount, lockedCount, inactiveSubjectCount, ai] = await Promise.all([
+        count('SELECT COUNT(*) AS total FROM users', []),
+        count('SELECT COUNT(*) AS total FROM users WHERE is_locked = TRUE', []),
+        count('SELECT COUNT(*) AS total FROM subjects WHERE is_active = FALSE', []),
+        pool.query(
+            `SELECT COUNT(*) AS "aiCallCount", COUNT(*) FILTER (WHERE status = 'error') AS "aiErrorCount"
+         FROM ai_usage WHERE created_at >= $1`,
+            [today]
+        ),
+    ]);
+    return {
+        userCount,
+        lockedCount,
+        inactiveSubjectCount,
+        aiCallCount: Number(ai.rows[0].aiCallCount),
+        aiErrorCount: Number(ai.rows[0].aiErrorCount),
     };
 }
 
@@ -69,17 +122,8 @@ function getStudentTasks(id, mode) {
     };
 }
 
-function getAdminTasks() {
-    return {
-        users: async () => {
-            const { rows } = await pool.query('SELECT role, COUNT(*) AS total FROM users GROUP BY role');
-            return { teacher: 0, student: 0, admin: 0, ...Object.fromEntries(rows.map((row) => [row.role, row.total])) };
-        },
-    };
-}
-
 export function getDashboard(user, mode) {
-    if (user.role === 'teacher') return collect(getTeacherTasks(user.id));
-    if (user.role === 'admin') return collect(getAdminTasks());
+    if (user.role === 'teacher') return getTeacherDashboard(user.id);
+    if (user.role === 'admin') return getAdminDashboard();
     return collect(getStudentTasks(user.id, mode));
 }

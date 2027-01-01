@@ -11,6 +11,21 @@ export function startOfVietnamDay(now = new Date()) {
 }
 
 
+// Số lượt còn lại hôm nay. Lượt bị lỗi không tính, khớp với reserveAi.
+export async function quotaOf(user) {
+    const { rows: [setting] } = await pool.query('SELECT value FROM settings WHERE name = $1', [`ai_daily_limit_${user.role}`]);
+    const { rows: [{ used }] } = await pool.query(
+        "SELECT COUNT(*) AS used FROM ai_usage WHERE user_id = $1 AND created_at >= $2 AND status <> 'error'",
+        [user.id, startOfVietnamDay()]
+    );
+    const limit = Number(setting?.value ?? 0);
+    return {
+        limit,
+        remaining: Math.max(0, limit - Number(used)),
+        resetsAt: new Date(startOfVietnamDay().getTime() + DAY).toISOString(),
+    };
+}
+
 // Kiểm tra rồi giữ trước một lượt AI. Bị từ chối thì không gọi Gemini và không trừ lượt.
 export async function reserveAi(user, feature) {
     return withTransaction(async (conn) => {

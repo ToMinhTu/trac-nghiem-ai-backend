@@ -4,13 +4,20 @@ import { config } from '../config.js';
 import { pool } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
-import { useAi } from '../services/aiGuard.js';
+import { quotaOf, useAi } from '../services/aiGuard.js';
 import { generateFromText } from '../services/aiQuestions.js';
 import { checkSet } from '../services/aiReview.js';
 import { loadCompareKeys } from '../services/questions.js';
+import { quizSessionRouter } from './quizSessions.js';
 
 export const aiRouter = Router();
 const teacher = requireRole('teacher');
+const teacherOrStudent = requireRole('teacher', 'student');
+
+// Giao diện hỏi số lượt khi mở trang AI. lockedBy: null vì chưa có bài làm nào khóa lượt.
+aiRouter.get('/quota', teacherOrStudent, async (req, res) => {
+    res.json({ ...(await quotaOf(req.user)), lockedBy: null });
+});
 
 const textSchema = z.string().trim().min(100, 'Tài liệu cần ít nhất 100 ký tự').max(30_000, 'Hãy chọn phần ngắn hơn 30.000 ký tự');
 const typeSchema = z.enum(['single', 'multiple', 'true_false']);
@@ -80,3 +87,6 @@ aiRouter.post('/check-set', teacher, async (req, res) => {
     ]);
     res.json({ ...result, versionId: set.versionId });
 });
+
+// Phiên tạo đề bằng AI (chat hoặc biểu mẫu). Đặt cuối để các đường dẫn trên được ưu tiên.
+aiRouter.use(quizSessionRouter);
