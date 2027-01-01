@@ -2,6 +2,7 @@ import { pool } from '../db.js';
 import { submitExpired } from './attemptRunner.js';
 import { sendDueEmails } from './emailSender.js';
 import { notify } from './notifications.js';
+import { finishStuckSessions } from './quizSessions.js';
 
 // Chỉ xét sự kiện trong 1 ngày gần nhất. Backend tắt quá lâu thì bỏ qua sự kiện cũ.
 const EVENTS = [
@@ -69,6 +70,7 @@ async function runAll() {
             );
         }
     }
+    await finishStuckSessions();
     await sendDueEmails();
 }
 

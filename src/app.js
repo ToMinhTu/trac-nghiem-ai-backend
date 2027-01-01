@@ -17,6 +17,8 @@ import { myClassesRouter } from './routes/myClasses.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { questionFilesRouter } from './routes/questionFiles.js';
 import { questionsRouter } from './routes/questions.js';
+import { quizSessionsRouter } from './routes/quizSessions.js';
+import { assignmentResultsRouter, classResultsRouter } from './routes/results.js';
 import { setsRouter } from './routes/sets.js';
 
 export const app = express();
@@ -49,9 +51,12 @@ app.use('/api/questions', questionFilesRouter);
 app.use('/api/questions', questionsRouter);
 app.use('/api/documents', documentsRouter);
 app.use('/api/ai', aiRouter);
+app.use('/api/ai', quizSessionsRouter);
 app.use('/api/sets', setsRouter);
 app.use('/api/assignments', assignmentsRouter);
 app.use('/api/attempts', attemptsRouter);
+app.use('/api/assignments', assignmentResultsRouter);
+app.use('/api/classes', classResultsRouter);
 
 app.use((req, res) => {
   throw new HttpError(404, 'Không tìm thấy đường dẫn');

@@ -14,3 +14,7 @@ export const queryBoolean = z.enum(['true', 'false']).transform((value) => value
 
 // Tìm gần đúng bằng LIKE. Thêm \ trước %, _ để người dùng tìm được đúng các ký tự này.
 export const toLike = (keyword) => `%${keyword.replace(/[\\%_]/g, '\\$&')}%`;
+
+// 'Đổi câu 3' thành 'doi cau 3'. Độ dài không đổi, nên vị trí trong hai chuỗi khớp nhau.
+export const stripAccents = (text) =>
+    Array.from(text.normalize('NFC').toLowerCase(), (char) => (char === 'đ' ? 'd' : char.normalize('NFD')[0])).join('');
