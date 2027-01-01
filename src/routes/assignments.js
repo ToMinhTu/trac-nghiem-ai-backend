@@ -4,6 +4,7 @@ import { createFilter, pool } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { cancelAssignment, createAssignment, suggestMinutes, updateAssignment } from '../services/assignments.js';
+import { closeAssignment } from '../services/attemptRunner.js';
 import { idSchema, optional, parseId } from '../services/common.js';
 import { arrangeQuestions } from '../services/grading.js';
 import { hideAnswers } from '../services/snapshot.js';
@@ -140,6 +141,12 @@ assignmentsRouter.get('/:id', requireRole('teacher', 'student'), async (req, res
     );
     if (!row) throw new HttpError(404, 'Không tìm thấy bài');
     const result = toStudentView(row);
+    const { rows: attempts } = await pool.query(
+        `SELECT id, attempt_no AS "attemptNo", submitted_at AS "submittedAt", score FROM attempts
+     WHERE assignment_id = $1 AND student_id = $2 ORDER BY attempt_no DESC`,
+        [id, req.user.id]
+    );
+    result.attempts = attempts;
     res.json(result);
 });
 
@@ -158,6 +165,12 @@ assignmentsRouter.patch('/:id', teacher, async (req, res) => {
 assignmentsRouter.delete('/:id', teacher, async (req, res) => {
     await cancelAssignment(parseId(req), req.user.id);
     res.status(204).end();
+});
+
+assignmentsRouter.post('/:id/close', teacher, async (req, res) => {
+    const id = parseId(req);
+    if (!(await closeAssignment(id, req.user.id))) throw new HttpError(404, 'Không tìm thấy bài đang mở');
+    res.json(await findOwnAssignment(id, req.user.id));
 });
 
 // ---------- Email nhắc (G5) ----------

@@ -87,3 +87,21 @@ export async function giveTest(teacher, classId, setId, changes = {}) {
     const body = { classId, setId, title: unique('Bài '), opensAt: hours(-1), closesAt: hours(2), durationMinutes: 30, confirmWarnings: true, ...changes };
     return ok(api.post(teacher, '/assignments', body), 201);
 }
+
+// Làm và nộp bài. correctCount câu đầu chọn đúng, các câu sau chọn sai.
+export async function doTest(student, assignmentId, correctCount) {
+    const { id } = (await api.post(student, '/attempts', { assignmentId })).body;
+    const { questions } = await ok(api.get(student, `/attempts/${id}`));
+    for (const [index, question] of questions.entries()) {
+        const isRight = (option) => option.content === 'Đúng rồi';
+        const picked = question.options.find((option) => isRight(option) === index < correctCount);
+        await ok(api.put(student, `/attempts/${id}/answers`, { versionQuestionId: question.versionQuestionId, selected: [picked.key] }));
+    }
+    const { score } = await ok(api.post(student, `/attempts/${id}/submit`));
+    return { id, score, questions };
+}
+
+// Đóng bài bằng cách lùi giờ đóng, để xem được đáp án và kết quả.
+export async function closeInPast(assignmentId) {
+    await pool.query(`UPDATE assignments SET opens_at = NOW() - INTERVAL '3 days', closes_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [assignmentId]);
+}

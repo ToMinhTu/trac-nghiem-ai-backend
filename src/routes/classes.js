@@ -121,6 +121,12 @@ classRequestsRouter.delete('/:id', student, async (req, res) => {
 
 classesRouter.post('/:id/leave', student, async (req, res) => {
     const classId = parseId(req);
+    const { rows: [doing] } = await pool.query(
+        `SELECT t.id FROM attempts t JOIN assignments a ON a.id = t.assignment_id
+     WHERE a.class_id = $1 AND t.student_id = $2 AND t.submitted_at IS NULL AND t.expires_at > NOW() LIMIT 1`,
+        [classId, req.user.id]
+    );
+    if (doing) throw new HttpError(409, 'Bạn đang có bài của lớp chưa nộp');
     const result = await pool.query('DELETE FROM class_members WHERE class_id = $1 AND student_id = $2', [classId, req.user.id]);
     if (result.rowCount === 0) throw new HttpError(404, 'Không tìm thấy lớp');
     res.status(204).end();
