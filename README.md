@@ -23,6 +23,21 @@ Tài khoản Admin demo:
 > 
 > ADMIN_PASSWORD=Admin@123
 
+Chạy `npm run db:seed-demo`. Mọi tài khoản dùng mật khẩu `demo1234`:
+
+| Email | Vai trò |
+| --- | --- |
+| `gv@demo.vn` | Giáo viên, chủ lớp mẫu mã `H4TW9X`, mã ôn tập `NAM2026` |
+| `gv2@demo.vn` | Giáo viên khác, mã ôn tập `HA-ONTAP`, để thử phân quyền và đóng góp |
+| `sv@demo.vn` | Sinh viên đại học năm 3, đã vào lớp |
+| `sv2@demo.vn` | Sinh viên chưa vào lớp nào |
+| `cd@demo.vn` | Sinh viên cao đẳng năm 1 |
+| `admin@demo.vn` | Quản trị viên |
+
+Lớp mẫu có một bài đã đóng với 5 bài nộp và yếu rõ ở chương Mô hình hóa, một bài đang mở và một bài sắp mở.
+
+**Trên Aiven, phải đặt mật khẩu khác**, vì ai cũng đoán được `demo1234`, kể cả của tài khoản quản trị. Thêm `DEMO_PASSWORD=<mật khẩu mạnh>` vào `.env.aiven` rồi chạy `node --env-file=.env.aiven db/seed-demo.js`. Thư đến các địa chỉ `@demo.vn` luôn chỉ in ra log, vì đó không phải hộp thư của nhóm.
+
 ## 2. Câu lệnh
 - Database: `npm run db:migrate`
 - Test: `npm test`
@@ -184,6 +199,21 @@ AI soát đề
 | API                  | Nhận                               | Ghi chú                                                                                                                                                 |
 | -------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /ai/check-set` | `{ "setId": 8, "refresh": false }` | Phiên bản đã soát thì trả lại kết quả cũ, không mất lượt. AI **không** tự sửa câu nào. Dùng gợi ý thì đề có phiên bản mới, bài đã giao giữ phiên bản cũ |
+
+**Làm bài**
+
+Các API làm bài và giải thích đáp án
+
+| API                                                | Nhận                                                                  | Trả                                                 |
+| -------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------- |
+| `POST /attempts`                                   | `{ "assignmentId": 12 }`                                              | 201, hoặc 200 khi tiếp tục lượt cũ: `{ "id": 125 }` |
+| `GET /attempts?kind=test&classId=4&page=1`         | `classId=none` là phần tự ôn                                          | `{ "items", "total", "pageSize" }`                  |
+| `GET /attempts/:id`                                |                                                                       | Bài đang làm, hoặc kết quả                          |
+| `PUT /attempts/:id/answers`                        | `{ "versionQuestionId": 981, "selected": ["b"], "isFlagged": false }` | `{ "saved": true, "remainingSeconds": 1140 }`       |
+| `POST /attempts/:id/submit`                        |                                                                       | `{ "score": 6.67 }`                                 |
+| `POST /attempts/:id/late-answers`                  | `{ "answers": [{ "versionQuestionId": 984, "selected": ["a"] }] }`    | `{ "submitType": "late_sync", "score": 8.5 }`       |
+| `POST /attempts/:id/questions/:questionId/explain` | `:questionId` là `versionQuestionId`                                  | `{ "mock": false, "explanation": "..." }`           |
+| `POST /assignments/:id/close`                      |                                                                       | Đóng ngay, mọi lượt đang làm được nộp               |
 
 ## 4. Cấu trúc backend quiz-ai
 ### 4.1. File cấu hình và kết nối
@@ -367,6 +397,45 @@ AI soát đề
 - [ ] Giao bài cho lớp: sinh viên của lớp thấy bài, sinh viên ngoài lớp không thấy.
 - [ ] Tab Email nhắc hiện đúng giờ gửi theo giờ Việt Nam.
 - [x] Hai lệnh kiểm thử đều đạt.
+
+### 4.7. Làm bài
+#### 4.7.1. Kiểm thử hàm chấm và hàm trộn
+- tests/grading.test.js
+#### 4.7.2. Bắt đầu, nộp và chấm
+- src/services/attemptRunner.js
+#### 4.7.3. Xem bài, lưu đáp án và gửi bù
+- src/services/attemptView.js
+#### 4.7.4. Các API làm bài và giải thích đáp án
+- src/services/explain.js
+- src/routes/attempts.js
+- src/routes/assignments.js
+- src/services/aiGuard.js
+#### 4.7.5. Gửi email (brevo.com)
+- src/services/mailer.js
+- src/services/emailSender.js
+#### 4.7.6. Tác vụ nền (cron-job.org)
+- src/services/backgroundJobs.js
+- src/routes/jobs.js
+- src/server.js
+#### 4.7.7. Nối vào phần đã có và data mẫu
+- src/services/myAssignments.js
+- src/routes/classes.js
+- src/services/dashboard.js
+- src/app.js
+- db/demo-data.js
+- db/seed-demo.js
+- `npm run db:seed-demo`
+#### 4.7.8. Kiểm thử
+- tests/db/helpers.js
+- tests/db/06-lam-bai.test.js
+
+**Kết quả:**
+- [ ] Đi trọn luồng trên web: giao bài cho lớp, vào bài từ trang lớp, làm, nộp, xem kết quả.
+- [ ] T37: tắt mạng bằng công cụ của trình duyệt, chọn vài câu, bật mạng lại: không mất câu nào.
+- [ ] Mở tab Network khi đang làm bài: không thấy đáp án (T7).
+- [ ] Gửi thử một thư thật từ Render đến hộp thư của chính nhóm, xem cả mục Thư rác.
+- [ ] Không mở web trong 30 phút, cronjob vẫn trả 202.
+- [ ] Hai lệnh kiểm thử đều đạt.
 ## 5. Cấu hình cho WSL
 
 ### 5.1. Lấy IP của Windows host từ Arch WSL:
