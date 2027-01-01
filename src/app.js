@@ -2,10 +2,12 @@ import express from 'express';
 import { pool } from './db.js';
 import { cors } from './middleware/cors.js';
 import { errorHandler, HttpError } from './middleware/errors.js';
+import { adminRouter } from './routes/admin.js';
 import { aiRouter } from './routes/ai.js';
 import { assignmentsRouter } from './routes/assignments.js';
 import { attemptsRouter } from './routes/attempts.js';
 import { authRouter } from './routes/auth.js';
+import { authEmailRouter } from './routes/authEmail.js';
 import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js';
 import { classesRouter, classRequestsRouter } from './routes/classes.js';
 import { contributionsRouter, setContributionsRouter } from './routes/contributions.js';
@@ -40,6 +42,7 @@ app.get('/api/health', async (req, res) => {
 
 app.use('/api/jobs', jobsRouter);
 app.use('/api/auth', authRouter);
+app.use('/api/auth', authEmailRouter);
 app.use('/api/catalog', catalogRouter);
 app.use('/api/subjects', subjectsRouter);
 app.use('/api/topics', topicsRouter);
@@ -69,6 +72,7 @@ app.use('/api/library', libraryRouter);
 app.use('/api/public-sets', publicSetsRouter);
 app.use('/api/practice-codes', practiceCodesRouter);
 app.use('/api/contributions', contributionsRouter);
+app.use('/api/admin', adminRouter);
 
 app.use((req, res) => {
   throw new HttpError(404, 'Không tìm thấy đường dẫn');
