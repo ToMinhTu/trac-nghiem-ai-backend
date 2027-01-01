@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { isDuplicate, pool, withTransaction } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
-import { idSchema, parseId } from '../services/common.js';
-import { arrangeQuestions, canSeeAnswers, getDeadline, isAnswerCorrect, toScore } from '../services/grading.js';
+import { idSchema, optional, parseId } from '../services/common.js';
+import { arrangeQuestions, canSeeAnswers, getDeadline, isAnswerCorrect, shuffle, toScore } from '../services/grading.js';
 import { config } from '../config.js';
 import { useAi } from '../services/aiGuard.js';
 import { askAI, wrapData } from '../services/gemini.js';
@@ -76,6 +76,72 @@ async function loadAttempt(id, studentId) {
     if (!row) throw new HttpError(404, 'Không tìm thấy lượt làm');
     return row;
 }
+
+// GET /attempts: lịch sử các lượt đã nộp. kind: test | practice. classId: id lớp, '0' là tự ôn (không thuộc lớp).
+const historySchema = z.object({
+    kind: optional(z.enum(['test', 'practice'])),
+    classId: optional(z.coerce.number().int().min(0)),
+});
+
+attemptsRouter.get('/', async (req, res) => {
+    const { kind, classId } = historySchema.parse(req.query);
+    const params = [req.user.id];
+    let where = '';
+    if (kind) {
+        params.push(kind);
+        where += ` AND a.kind = $${params.length}`;
+    }
+    if (classId === 0) where += ' AND a.class_id IS NULL';
+    else if (classId) {
+        params.push(classId);
+        where += ` AND a.class_id = $${params.length}`;
+    }
+    const { rows } = await pool.query(
+        `SELECT t.id, t.attempt_no AS "attemptNo", t.started_at AS "startedAt", t.submitted_at AS "submittedAt",
+       t.submit_type AS "submitType", t.score, a.title, a.kind
+     FROM attempts t JOIN assignments a ON a.id = t.assignment_id
+     WHERE t.student_id = $1 AND t.submitted_at IS NOT NULL${where}
+     ORDER BY t.submitted_at DESC, t.id DESC`,
+        params
+    );
+    const items = rows.map(({ title, kind: assignmentKind, ...row }) => ({ ...row, assignment: { title, kind: assignmentKind } }));
+    res.json({ total: items.length, items });
+});
+
+// POST /attempts/:id/questions/:questionId/check: kiểm tra một câu trong lượt luyện câu sai (không thuộc bài nào).
+attemptsRouter.post('/:id/questions/:questionId/check', async (req, res) => {
+    const id = parseId(req);
+    const questionId = parseId(req, 'questionId');
+    const { selected } = z.object({ selected: z.array(z.enum(['a', 'b', 'c', 'd', 'e', 'f'])).max(6) }).parse(req.body);
+    const { rows: [row] } = await pool.query(
+        `SELECT t.assignment_id AS "assignmentId", aa.option_order AS "optionOrder", vq.snapshot
+     FROM attempts t
+     JOIN attempt_answers aa ON aa.attempt_id = t.id
+     JOIN version_questions vq ON vq.id = aa.version_question_id
+     WHERE t.id = $1 AND t.student_id = $2 AND aa.version_question_id = $3`,
+        [id, req.user.id, questionId]
+    );
+    if (!row) throw new HttpError(404, 'Không tìm thấy câu trong lượt làm');
+    if (row.assignmentId !== null) throw new HttpError(409, 'Chỉ kiểm tra được trong luyện câu sai');
+    const unique = [...new Set(selected)].sort();
+    if (unique.some((key) => !row.optionOrder.includes(key))) throw new HttpError(400, 'Đáp án không hợp lệ');
+    if (row.snapshot.type !== 'multiple' && unique.length > 1) throw new HttpError(400, 'Câu này chỉ chọn một đáp án');
+    const isCorrect = isAnswerCorrect(row.snapshot, unique);
+    await pool.query('UPDATE attempt_answers SET selected = $1, is_correct = $2 WHERE attempt_id = $3 AND version_question_id = $4', [
+        JSON.stringify(unique),
+        isCorrect,
+        id,
+        questionId,
+    ]);
+    res.json({
+        selected: unique,
+        isCorrect,
+        isFlagged: false,
+        correctKeys: row.snapshot.options.filter((option) => option.isCorrect).map((option) => option.key),
+        explanation: row.snapshot.explanation ?? null,
+        aiExplanation: null,
+    });
+});
 
 // POST /attempts: bắt đầu làm bài. Còn lượt chưa nộp và chưa hết giờ thì trả lại đúng lượt đó.
 attemptsRouter.post('/', async (req, res) => {
@@ -320,4 +386,79 @@ attemptsRouter.post('/:id/submit', async (req, res) => {
         return now;
     });
     res.json({ submittedAt });
+});
+
+// ---------- Luyện câu sai (mount tại /api/me) ----------
+
+export const reviewRouter = Router();
+reviewRouter.use(requireRole('student'));
+
+// Câu sai gần nhất của sinh viên. Tính cả lượt luyện câu sai, nên câu làm đúng ở lần luyện sẽ rời danh sách.
+// Lượt làm bài chỉ tính khi đã nộp và được phép xem đáp án.
+async function listWrongQuestions(studentId, { subjectId = null, topicName = null } = {}) {
+    const { rows } = await pool.query(
+        `WITH latest AS (
+       SELECT DISTINCT ON (aa.version_question_id) aa.version_question_id AS "id", aa.is_correct AS "isCorrect", vq.snapshot,
+              sub.id AS "subjectId", sub.name AS "subjectName"
+       FROM attempt_answers aa
+       JOIN attempts t ON t.id = aa.attempt_id
+       LEFT JOIN assignments a ON a.id = t.assignment_id
+       JOIN version_questions vq ON vq.id = aa.version_question_id
+       JOIN quiz_set_versions v ON v.id = vq.version_id
+       JOIN quiz_sets s ON s.id = v.set_id
+       JOIN subjects sub ON sub.id = s.subject_id
+       WHERE t.student_id = $1 AND aa.is_correct IS NOT NULL
+         AND (a.id IS NULL OR (t.submitted_at IS NOT NULL AND (a.result_release = 'submit' OR a.closes_at <= NOW())))
+       ORDER BY aa.version_question_id, t.id DESC
+     )
+     SELECT "id", snapshot, "subjectId", "subjectName" FROM latest WHERE "isCorrect" = FALSE
+     ORDER BY "id"`,
+        [studentId]
+    );
+    return rows
+        .map(({ id, snapshot, subjectId: subject, subjectName }) => ({
+            id,
+            type: snapshot.type,
+            content: snapshot.content,
+            imageUrl: snapshot.imagePath ?? null,
+            options: snapshot.options.map(({ key, content }) => ({ key, content })),
+            topicName: snapshot.topicName ?? '',
+            subjectId: subject,
+            subjectName,
+        }))
+        .filter((q) => (!subjectId || q.subjectId === subjectId) && (!topicName || q.topicName === topicName));
+}
+
+reviewRouter.get('/wrong-questions', async (req, res) => {
+    res.json(await listWrongQuestions(req.user.id));
+});
+
+const reviewSchema = z.object({
+    subjectId: z.int().positive().nullable().default(null),
+    topicName: z.string().trim().max(200).nullable().default(null),
+    count: z.int().min(1).max(30),
+});
+
+// Tạo một lượt luyện câu sai từ danh sách câu sai. Không thuộc bài nào nên không có điểm và không có giờ.
+reviewRouter.post('/review-attempts', async (req, res) => {
+    const { subjectId, topicName, count } = reviewSchema.parse(req.body);
+    const candidates = await listWrongQuestions(req.user.id, { subjectId, topicName });
+    if (!candidates.length) throw new HttpError(409, 'Không còn câu sai nào cần luyện');
+    const picked = shuffle(candidates).slice(0, count);
+    const attempt = await withTransaction(async (conn) => {
+        const { rows: [created] } = await conn.query(
+            'INSERT INTO attempts (assignment_id, version_id, student_id, attempt_no, started_at) VALUES (NULL, NULL, $1, 1, NOW()) RETURNING id',
+            [req.user.id]
+        );
+        for (const [index, question] of picked.entries()) {
+            const { rows: [vq] } = await conn.query('SELECT snapshot FROM version_questions WHERE id = $1', [question.id]);
+            await conn.query(
+                `INSERT INTO attempt_answers (attempt_id, version_question_id, position, option_order, selected, is_flagged)
+         VALUES ($1, $2, $3, $4, '[]', FALSE)`,
+                [created.id, question.id, index + 1, JSON.stringify(vq.snapshot.options.map((option) => option.key))]
+            );
+        }
+        return created;
+    });
+    res.status(201).json({ id: attempt.id, questions: picked });
 });

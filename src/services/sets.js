@@ -7,7 +7,8 @@ import { toSnapshot } from './snapshot.js';
 
 const SET_SQL = `SELECT s.id, s.title, s.description, s.kind, s.subject_id AS "subjectId", sub.name AS "subjectName",
     s.course_term_id AS "courseTermId", s.owner_id AS "ownerId", u.full_name AS "ownerName",
-    s.current_version_id AS "currentVersionId", v.version_no AS "versionNo", v.created_at AS "updatedAt",
+    s.current_version_id AS "currentVersionId", v.version_no AS "versionNo", v.version_no AS "versionNumber",
+    v.created_at AS "updatedAt",
     s.copied_from_set_id AS "copiedFromSetId", pa.id AS "practiceAssignmentId",
     pa.duration_minutes AS "durationMinutes", pa.class_id AS "classId",
     (SELECT COUNT(*) FROM version_questions vq WHERE vq.version_id = v.id) AS "questionCount",

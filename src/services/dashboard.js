@@ -103,27 +103,60 @@ async function getAdminDashboard() {
     };
 }
 
+// Bài kiểm tra của lớp: đang mở, sắp mở, và ba kết quả gần nhất (theo TestDashboard trong API-CAN-CO.md).
+async function getTestDashboard(studentId) {
+    const { open, upcoming } = await getMyAssignments(studentId);
+    const { rows: attempts } = await pool.query(
+        `SELECT t.id AS "attemptId", t.assignment_id AS "assignmentId", t.submitted_at AS "submittedAt", t.score, a.title
+     FROM attempts t JOIN assignments a ON a.id = t.assignment_id
+     WHERE t.student_id = $1 AND a.kind = 'test' ORDER BY t.id DESC`,
+        [studentId]
+    );
+    // Mỗi bài lấy lượt mới nhất
+    const latest = new Map();
+    for (const row of attempts) if (!latest.has(row.assignmentId)) latest.set(row.assignmentId, row);
+    const withStatus = (test) => {
+        const attempt = latest.get(test.id);
+        const attemptStatus = !attempt ? 'none' : attempt.submittedAt ? 'submitted' : 'doing';
+        return { ...test, attemptId: attempt?.attemptId ?? null, attemptStatus };
+    };
+    const openTests = open.map(withStatus);
+    const upcomingTests = upcoming.map(withStatus);
+    const recentResults = attempts
+        .filter((row) => row.submittedAt)
+        .slice(0, 3)
+        .map(({ attemptId, title, submittedAt, score }) => ({ attemptId, title, submittedAt, score }));
+    return {
+        waitingTestCount: openTests.filter((test) => test.attemptStatus !== 'submitted').length,
+        openTests,
+        upcomingTests,
+        recentResults,
+    };
+}
+
 function getStudentTasks(id, mode) {
     const common = {
         hasClass: () => hasClass(id),
+        hasPendingRequest: async () => {
+            const { rows } = await pool.query("SELECT 1 FROM class_requests WHERE student_id = $1 AND status = 'pending' LIMIT 1", [id]);
+            return rows.length > 0;
+        },
     };
-    if (mode === 'test') {
-        return {
-            ...common,
-            assignments: async () => {
-                const { open, upcoming } = await getMyAssignments(id);
-                return { open, upcoming };
-            },
-        };
-    }
+    if (mode === 'test') return { ...common, tests: () => getTestDashboard(id) };
     return {
         ...common,
         subjects: () => getSubjects(id),
     };
 }
 
-export function getDashboard(user, mode) {
+const NO_TESTS = { waitingTestCount: 0, openTests: [], upcomingTests: [], recentResults: [] };
+
+export async function getDashboard(user, mode) {
     if (user.role === 'teacher') return getTeacherDashboard(user.id);
     if (user.role === 'admin') return getAdminDashboard();
-    return collect(getStudentTasks(user.id, mode));
+    const data = await collect(getStudentTasks(user.id, mode));
+    if (mode !== 'test') return data;
+    // Các trường của TestDashboard nằm ở mức trên cùng, không lồng trong ô tests
+    const { tests, ...rest } = data;
+    return { ...rest, ...(tests ?? NO_TESTS) };
 }

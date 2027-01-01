@@ -207,9 +207,15 @@ setsRouter.post('/:id/versions', teacher, async (req, res) => {
 });
 
 // Dùng cho trang in và trang xem lại phiên bản cũ.
-setsRouter.get('/:id/versions/:versionId', teacher, async (req, res) => {
+// Tra theo số phiên bản (1, 2, ...), như trang giao bài và trang in đang gửi.
+setsRouter.get('/:id/versions/:versionNumber', teacher, async (req, res) => {
     const set = await findReadableSet(parseId(req), req.user.id);
-    const version = await findVersion(set.id, parseId(req, 'versionId'));
+    const { rows: [version] } = await pool.query(
+        `SELECT id AS "versionId", version_no AS "versionNo", version_no AS "versionNumber", note, created_at AS "createdAt"
+     FROM quiz_set_versions WHERE set_id = $1 AND version_no = $2`,
+        [set.id, parseId(req, 'versionNumber')]
+    );
+    if (!version) throw new HttpError(404, 'Không tìm thấy phiên bản');
     const { title, description, subjectName } = set;
     res.json({ ...version, title, description, subjectName, questions: await listVersionQuestions(version.versionId) });
 });

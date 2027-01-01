@@ -9,7 +9,7 @@ import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js
 import { classesRouter, classRequestsRouter } from './routes/classes.js';
 import { documentsRouter } from './routes/documents.js';
 import { imagesRouter } from './routes/images.js';
-import { attemptsRouter } from './routes/attempts.js';
+import { attemptsRouter, reviewRouter } from './routes/attempts.js';
 import { libraryRouter } from './routes/library.js';
 import { materialsRouter } from './routes/materials.js';
 import { meRouter } from './routes/me.js';
@@ -38,6 +38,7 @@ app.use('/api/subjects', subjectsRouter);
 app.use('/api/topics', topicsRouter);
 // Các đường dẫn con của /api/me phải đứng trước meRouter.
 app.use('/api/me', myClassesRouter);
+app.use('/api/me', reviewRouter);
 app.use('/api/me', meRouter);
 app.use('/api/classes', classesRouter);
 app.use('/api/class-requests', classRequestsRouter);
