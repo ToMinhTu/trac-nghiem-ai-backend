@@ -1,5 +1,6 @@
 import { pool } from '../db.js';
 import { getMyAssignments } from './myAssignments.js';
+import { getProgress } from './studyQueries.js';
 
 // Chạy mọi ô số liệu cùng lúc. Ô nào lỗi thì tên ô đó nằm trong failed, các ô khác vẫn hiện (A5).
 async function collect(tasks) {
@@ -31,6 +32,8 @@ async function getSubjects(studentId) {
      ORDER BY ct.year_no = u.study_year DESC, ct.year_no, ct.term_no, ct.id`,
         [studentId]
     );
+    const progress = await getProgress(studentId, rows.map((row) => row.courseTermId));
+    for (const row of rows) row.progress = progress.get(row.courseTermId);
     return rows;
 }
 
@@ -74,6 +77,22 @@ async function getOpenAssignments(teacherId) {
     return rows.map((row) => ({ ...row, isClosingSoon: row.closesAt.getTime() <= soon }));
 }
 
+// Mục nên học tiếp: tài liệu đầu tiên chưa đọc, ưu tiên môn của năm đang học.
+async function getNextMaterial(studentId) {
+    const { rows: [row] } = await pool.query(
+        `SELECT m.id AS "materialId", m.title, m.read_minutes AS "readMinutes", s.name AS "subjectName", ct.id AS "courseTermId"
+     FROM users u
+     JOIN course_terms ct ON ct.major_id = u.major_id
+     JOIN subjects s ON s.id = ct.subject_id
+     JOIN study_materials m ON m.course_term_id = ct.id AND m.deleted_at IS NULL
+     LEFT JOIN material_progress p ON p.material_id = m.id AND p.user_id = u.id
+     WHERE u.id = $1 AND p.material_id IS NULL
+     ORDER BY ct.year_no = u.study_year DESC, ct.year_no, ct.term_no, m.topic_id, m.id LIMIT 1`,
+        [studentId]
+    );
+    return row ?? null;
+}
+
 const hasClass = async (studentId) =>
     (await count('SELECT COUNT(*) AS total FROM class_members WHERE student_id = $1', [studentId])) > 0;
 
@@ -88,6 +107,12 @@ function getTeacherTasks(id) {
             ),
         questionCount: () => count('SELECT COUNT(*) AS total FROM questions WHERE owner_id = $1 AND deleted_at IS NULL', [id]),
         openAssignments: () => getOpenAssignments(id),
+        pendingContributions: () =>
+            count(
+                `SELECT COUNT(*) AS total FROM set_contributions c JOIN quiz_sets s ON s.id = c.set_id
+         WHERE s.owner_id = $1 AND s.deleted_at IS NULL AND c.status = 'pending'`,
+                [id]
+            ),
     };
 }
 
@@ -109,6 +134,7 @@ function getStudentTasks(id, mode) {
     return {
         ...common,
         subjects: () => getSubjects(id),
+        nextMaterial: () => getNextMaterial(id),
     };
 }
 
