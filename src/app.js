@@ -23,6 +23,7 @@ import { questionsRouter } from './routes/questions.js';
 import { quizSessionsRouter } from './routes/quizSessions.js';
 import { assignmentResultsRouter, classResultsRouter } from './routes/results.js';
 import { setsRouter } from './routes/sets.js';
+import { studyRouter } from './routes/study.js';
 
 export const app = express();
 
@@ -44,6 +45,7 @@ app.use('/api/subjects', subjectsRouter);
 app.use('/api/topics', topicsRouter);
 // Các đường dẫn con của /api/me phải đứng trước meRouter.
 app.use('/api/me', myClassesRouter);
+app.use('/api/me', studyRouter);
 app.use('/api/me', meRouter);
 app.use('/api/classes', classesRouter);
 app.use('/api/class-requests', classRequestsRouter);

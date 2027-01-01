@@ -239,9 +239,38 @@ async function saveMakeup(conn, session, questions) {
     return { setId };
 }
 
+// Giáo viên: câu đã duyệt vào ngân hàng, giao diện mở trang Soạn bộ đề với các câu này (D6).
+async function saveWebForTeacher(conn, session, questions) {
+    const items = await saveToBank(conn, session, questions, 'ai_web');
+    return { questionIds: items.map((item) => item.questionId) };
+}
+
+// Sinh viên: đề AI cá nhân, làm được ngay và chỉ người đó thấy.
+async function saveWebForStudent(conn, session, questions) {
+    const title = `Đề AI: ${session.topic ? `${session.topic}, ` : ''}${session.subjectName}`;
+    const items = questions.map(({ snapshot }) => ({ questionId: null, snapshot }));
+    const { setId, versionId } = await createSetFrom(conn, session, { kind: 'ai_practice', title, items });
+    const assignmentId = await insert(conn, 'assignments', {
+        version_id: versionId,
+        practice_set_id: setId,
+        title: title.slice(0, 200),
+        kind: 'ai_practice',
+        duration_minutes: Math.max(5, Math.ceil(questions.length * 1.5)),
+        result_release: 'submit',
+    });
+    return { assignmentId };
+}
+
 // Yêu cầu đã tạo đề rồi thì trả lại đúng kết quả cũ, để bấm hai lần không tạo hai đề.
 async function getSavedResult(conn, session, user) {
     if (session.kind === 'makeup') return { setId: session.quizSetId };
+    if (user.role === 'teacher') {
+        const questions = await listSessionQuestions(session.id, conn);
+        const saved = questions.filter((item) => item.isApproved && item.questionId);
+        return { questionIds: saved.map((item) => item.questionId), courseTermId: session.courseTermId, subjectId: session.subjectId };
+    }
+    const { rows: [assignment] } = await conn.query('SELECT id FROM assignments WHERE practice_set_id = $1', [session.quizSetId]);
+    return { assignmentId: assignment.id };
 }
 
 export async function saveSession(sessionId, user) {
@@ -258,6 +287,9 @@ export async function saveSession(sessionId, user) {
             throw new HttpError(409, user.role === 'teacher' ? 'Bạn chưa duyệt câu nào' : 'Đề chưa có câu nào');
         }
         await conn.query("UPDATE ai_quiz_sessions SET status = 'saved' WHERE id = $1", [sessionId]);
-        return saveMakeup(conn, session, questions);
+        if (session.kind === 'makeup') return saveMakeup(conn, session, questions);
+        if (user.role === 'student') return saveWebForStudent(conn, session, questions);
+        const result = await saveWebForTeacher(conn, session, questions);
+        return { ...result, courseTermId: session.courseTermId, subjectId: session.subjectId };
     });
 }

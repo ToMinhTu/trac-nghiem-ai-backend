@@ -6,8 +6,11 @@ import { requireRole } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { useAi } from '../services/aiGuard.js';
 import { generateFromText } from '../services/aiQuestions.js';
+import { checkQuestion, suggestStudy } from '../services/aiAdvice.js';
 import { checkSet } from '../services/aiReview.js';
+import { questionInputSchema } from '../services/questionInput.js';
 import { loadCompareKeys } from '../services/questions.js';
+import { getTopicResults } from '../services/studyQueries.js';
 
 export const aiRouter = Router();
 const teacher = requireRole('teacher');
@@ -79,4 +82,25 @@ aiRouter.post('/check-set', teacher, async (req, res) => {
         JSON.stringify(result),
     ]);
     res.json({ ...result, versionId: set.versionId });
+});
+
+// D3. Chỉ nhận xét, không tự sửa câu.
+aiRouter.post('/check-question', teacher, async (req, res) => {
+    const question = questionInputSchema.parse(req.body);
+    res.json(await useAi(req.user, 'check', () => checkQuestion(question)));
+});
+
+const MIN_ANSWERS = 10;
+
+// D5. Tỷ lệ đúng do backend tính, AI chỉ viết lời khuyên.
+aiRouter.post('/study-suggestions', requireRole('student'), async (req, res) => {
+    const { subjectId } = z.object({ subjectId: z.int().positive() }).parse(req.body);
+    const { rows: [subject] } = await pool.query('SELECT name FROM subjects WHERE id = $1', [subjectId]);
+    if (!subject) throw new HttpError(404, 'Không tìm thấy môn');
+    const topics = (await getTopicResults(req.user.id, subjectId)).filter((topic) => topic.total > 0);
+    const answered = topics.reduce((sum, topic) => sum + topic.total, 0);
+    if (answered < MIN_ANSWERS) {
+        throw new HttpError(409, `Cần ít nhất ${MIN_ANSWERS} câu đã xem đáp án. Bạn làm thêm ${MIN_ANSWERS - answered} câu nhé`);
+    }
+    res.json(await useAi(req.user, 'suggest', () => suggestStudy({ subjectName: subject.name, topics })));
 });
