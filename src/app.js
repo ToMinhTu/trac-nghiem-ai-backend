@@ -9,6 +9,8 @@ import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js
 import { classesRouter, classRequestsRouter } from './routes/classes.js';
 import { documentsRouter } from './routes/documents.js';
 import { imagesRouter } from './routes/images.js';
+import { attemptsRouter } from './routes/attempts.js';
+import { libraryRouter } from './routes/library.js';
 import { materialsRouter } from './routes/materials.js';
 import { meRouter } from './routes/me.js';
 import { myClassesRouter } from './routes/myClasses.js';
@@ -40,6 +42,8 @@ app.use('/api/me', meRouter);
 app.use('/api/classes', classesRouter);
 app.use('/api/class-requests', classRequestsRouter);
 app.use('/api/materials', materialsRouter);
+app.use('/api/library', libraryRouter);
+app.use('/api/attempts', attemptsRouter);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/images', imagesRouter);
 app.use('/api/questions', questionFilesRouter);

@@ -10,7 +10,9 @@ const SET_SQL = `SELECT s.id, s.title, s.description, s.kind, s.subject_id AS "s
     s.current_version_id AS "currentVersionId", v.version_no AS "versionNo", v.created_at AS "updatedAt",
     s.copied_from_set_id AS "copiedFromSetId", pa.id AS "practiceAssignmentId",
     pa.duration_minutes AS "durationMinutes", pa.class_id AS "classId",
-    (SELECT COUNT(*) FROM version_questions vq WHERE vq.version_id = v.id) AS "questionCount"
+    (SELECT COUNT(*) FROM version_questions vq WHERE vq.version_id = v.id) AS "questionCount",
+    (SELECT json_build_object('count', COUNT(*), 'average', COALESCE(ROUND(AVG(r.stars), 2), 0))
+       FROM set_ratings r WHERE r.set_id = s.id) AS rating
   FROM quiz_sets s
   JOIN subjects sub ON sub.id = s.subject_id
   JOIN users u ON u.id = s.owner_id

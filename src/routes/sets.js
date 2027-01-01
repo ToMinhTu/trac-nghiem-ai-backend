@@ -76,8 +76,36 @@ setsRouter.get('/', teacher, async (req, res) => {
 
 // Kèm theo các câu của phiên bản hiện tại.
 async function getSetDetail(set, userId) {
-    return { ...set, isOwner: set.ownerId === userId, questions: await listVersionQuestions(set.currentVersionId) };
+    const { rows: counts } = await pool.query(
+        'SELECT stars, COUNT(*) AS count FROM set_ratings WHERE set_id = $1 GROUP BY stars',
+        [set.id]
+    );
+    const { rows: [mine] } = await pool.query('SELECT stars FROM set_ratings WHERE set_id = $1 AND user_id = $2', [set.id, userId]);
+    const starCounts = [5, 4, 3, 2, 1].map((stars) => ({ stars, count: Number(counts.find((row) => row.stars === stars)?.count ?? 0) }));
+    return {
+        ...set,
+        isOwner: set.ownerId === userId,
+        starCounts,
+        myStars: mine?.stars ?? null,
+        canReview: set.kind === 'practice' && set.ownerId !== userId,
+        questions: await listVersionQuestions(set.currentVersionId),
+    };
 }
+
+// Chấm sao đề ôn tập của người khác. Chấm lại thì ghi đè.
+const ratingSchema = z.object({ stars: z.int().min(1).max(5) });
+
+setsRouter.put('/:id/rating', teacher, async (req, res) => {
+    const set = await findReadableSet(parseId(req), req.user.id);
+    if (set.kind !== 'practice' || set.ownerId === req.user.id) throw new HttpError(400, 'Chỉ chấm được đề ôn tập của người khác');
+    const { stars } = ratingSchema.parse(req.body);
+    await pool.query(
+        `INSERT INTO set_ratings (set_id, user_id, stars) VALUES ($1, $2, $3)
+     ON CONFLICT (set_id, user_id) DO UPDATE SET stars = EXCLUDED.stars, updated_at = NOW()`,
+        [set.id, req.user.id, stars]
+    );
+    res.json({ stars });
+});
 
 setsRouter.post('/', teacher, async (req, res) => {
     // Trang tạo bộ đề gửi questions: [{ id, refresh }] theo SetInput, cũng nhận questionIds như trước.
