@@ -34,6 +34,46 @@ async function getSubjects(studentId) {
     return rows;
 }
 
+// Bài làm dở, để hiện thanh nhắc kèm giờ còn lại.
+async function getUnfinished(studentId) {
+    const { rows } = await pool.query(
+        `SELECT t.id AS "attemptId", a.title, a.kind, t.expires_at AS "expiresAt"
+     FROM attempts t JOIN assignments a ON a.id = t.assignment_id
+     WHERE t.student_id = $1 AND t.submitted_at IS NULL AND t.expires_at > NOW() ORDER BY t.expires_at`,
+        [studentId]
+    );
+    return rows.map(({ expiresAt, ...row }) => ({
+        ...row,
+        remainingSeconds: Math.max(0, Math.ceil((expiresAt.getTime() - Date.now()) / 1000)),
+    }));
+}
+
+async function getRecentResults(studentId) {
+    const { rows } = await pool.query(
+        `SELECT t.id AS "attemptId", a.title, c.name AS "className", t.score, t.submitted_at AS "submittedAt"
+     FROM attempts t JOIN assignments a ON a.id = t.assignment_id LEFT JOIN classes c ON c.id = a.class_id
+     WHERE t.student_id = $1 AND a.kind = 'test' AND t.submitted_at IS NOT NULL ORDER BY t.submitted_at DESC LIMIT 5`,
+        [studentId]
+    );
+    return rows;
+}
+
+// Bài đang mở của giáo viên, bài sắp đóng nhất đứng đầu.
+async function getOpenAssignments(teacherId) {
+    const { rows } = await pool.query(
+        `SELECT a.id, a.title, a.kind, c.name AS "className", a.closes_at AS "closesAt",
+       (SELECT COUNT(DISTINCT t.student_id) FROM attempts t
+        WHERE t.assignment_id = a.id AND t.submitted_at IS NOT NULL) AS "submittedCount",
+       (SELECT COUNT(*) FROM class_members cm WHERE cm.class_id = a.class_id) AS "memberCount"
+     FROM assignments a JOIN classes c ON c.id = a.class_id
+     WHERE a.teacher_id = $1 AND a.practice_set_id IS NULL AND a.canceled_at IS NULL
+       AND a.opens_at <= NOW() AND a.closes_at > NOW() ORDER BY a.closes_at`,
+        [teacherId]
+    );
+    const soon = Date.now() + 24 * 3600_000;
+    return rows.map((row) => ({ ...row, isClosingSoon: row.closesAt.getTime() <= soon }));
+}
+
 const hasClass = async (studentId) =>
     (await count('SELECT COUNT(*) AS total FROM class_members WHERE student_id = $1', [studentId])) > 0;
 
@@ -47,12 +87,14 @@ function getTeacherTasks(id) {
                 [id]
             ),
         questionCount: () => count('SELECT COUNT(*) AS total FROM questions WHERE owner_id = $1 AND deleted_at IS NULL', [id]),
+        openAssignments: () => getOpenAssignments(id),
     };
 }
 
 function getStudentTasks(id, mode) {
     const common = {
         hasClass: () => hasClass(id),
+        unfinished: () => getUnfinished(id),
     };
     if (mode === 'test') {
         return {
@@ -61,6 +103,7 @@ function getStudentTasks(id, mode) {
                 const { open, upcoming } = await getMyAssignments(id);
                 return { open, upcoming };
             },
+            recentResults: () => getRecentResults(id),
         };
     }
     return {

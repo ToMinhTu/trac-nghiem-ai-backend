@@ -4,11 +4,13 @@ import { cors } from './middleware/cors.js';
 import { errorHandler, HttpError } from './middleware/errors.js';
 import { aiRouter } from './routes/ai.js';
 import { assignmentsRouter } from './routes/assignments.js';
+import { attemptsRouter } from './routes/attempts.js';
 import { authRouter } from './routes/auth.js';
 import { catalogRouter, subjectsRouter, topicsRouter } from './routes/catalog.js';
 import { classesRouter, classRequestsRouter } from './routes/classes.js';
 import { documentsRouter } from './routes/documents.js';
 import { imagesRouter } from './routes/images.js';
+import { jobsRouter } from './routes/jobs.js';
 import { materialsRouter } from './routes/materials.js';
 import { meRouter } from './routes/me.js';
 import { myClassesRouter } from './routes/myClasses.js';
@@ -30,6 +32,7 @@ app.get('/api/health', async (req, res) => {
   res.json({ status: 'ok' });
 });
 
+app.use('/api/jobs', jobsRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/catalog', catalogRouter);
 app.use('/api/subjects', subjectsRouter);
@@ -48,6 +51,7 @@ app.use('/api/documents', documentsRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/sets', setsRouter);
 app.use('/api/assignments', assignmentsRouter);
+app.use('/api/attempts', attemptsRouter);
 
 app.use((req, res) => {
   throw new HttpError(404, 'Không tìm thấy đường dẫn');

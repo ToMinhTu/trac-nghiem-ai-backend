@@ -10,12 +10,26 @@ export function startOfVietnamDay(now = new Date()) {
     return new Date(Math.floor((now.getTime() + VIETNAM_OFFSET) / DAY) * DAY - VIETNAM_OFFSET);
 }
 
+// Đang có bài kiểm tra chưa nộp thì khóa mọi chức năng AI (QT19).
+async function isTakingTest(conn, studentId) {
+    const { rows } = await conn.query(
+        `SELECT 1 FROM attempts t JOIN assignments a ON a.id = t.assignment_id
+     WHERE t.student_id = $1 AND a.kind = 'test' AND t.submitted_at IS NULL AND t.expires_at > NOW() LIMIT 1`,
+        [studentId]
+    );
+    return rows.length > 0;
+}
+
+const TESTING_MESSAGE = 'Bạn đang có bài kiểm tra chưa nộp nên chưa dùng được AI';
 
 // Kiểm tra rồi giữ trước một lượt AI. Bị từ chối thì không gọi Gemini và không trừ lượt.
 export async function reserveAi(user, feature) {
     return withTransaction(async (conn) => {
         // Khóa dòng người dùng, để bấm nhiều lần cùng lúc không vượt giới hạn.
         await conn.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [user.id]);
+        if (user.role === 'student' && (await isTakingTest(conn, user.id))) {
+            throw new HttpError(409, TESTING_MESSAGE);
+        }
 
         const { rows: [setting] } = await conn.query('SELECT value FROM settings WHERE name = $1', [`ai_daily_limit_${user.role}`]);
         const { rows: [{ used }] } = await conn.query(
