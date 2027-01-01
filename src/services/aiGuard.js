@@ -22,6 +22,12 @@ async function isTakingTest(conn, studentId) {
 
 const TESTING_MESSAGE = 'Bạn đang có bài kiểm tra chưa nộp nên chưa dùng được AI';
 
+// Dùng cho các API AI không trừ lượt, ví dụ tin nhắn trả lời ngay trong khung chat.
+export async function blockWhileTesting(req, res, next) {
+    if (req.user.role === 'student' && (await isTakingTest(pool, req.user.id))) throw new HttpError(409, TESTING_MESSAGE);
+    next();
+}
+
 // Kiểm tra rồi giữ trước một lượt AI. Bị từ chối thì không gọi Gemini và không trừ lượt.
 export async function reserveAi(user, feature) {
     return withTransaction(async (conn) => {

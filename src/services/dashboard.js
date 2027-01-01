@@ -1,4 +1,7 @@
 import { pool } from '../db.js';
+import { startOfVietnamDay } from './aiGuard.js';
+import { getWeakestTopic } from './learningPath.js';
+import { getPersonalStats } from './profileStats.js';
 import { getMyAssignments } from './myAssignments.js';
 import { getProgress } from './studyQueries.js';
 
@@ -135,6 +138,8 @@ function getStudentTasks(id, mode) {
         ...common,
         subjects: () => getSubjects(id),
         nextMaterial: () => getNextMaterial(id),
+        weakestTopic: () => getWeakestTopic(id),
+        stats: () => getPersonalStats(id),
     };
 }
 
@@ -143,6 +148,13 @@ function getAdminTasks() {
         users: async () => {
             const { rows } = await pool.query('SELECT role, COUNT(*) AS total FROM users GROUP BY role');
             return { teacher: 0, student: 0, admin: 0, ...Object.fromEntries(rows.map((row) => [row.role, row.total])) };
+        },
+        aiToday: async () => {
+            const { rows: [row] } = await pool.query(
+                "SELECT COUNT(*) AS calls, COUNT(*) FILTER (WHERE status = 'error') AS errors FROM ai_usage WHERE created_at >= $1",
+                [startOfVietnamDay()]
+            );
+            return row;
         },
     };
 }

@@ -1,13 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireRole } from '../middleware/auth.js';
-import { HttpError } from '../middleware/errors.js';
 import { idSchema, optional, parseId } from '../services/common.js';
 import { changeMakeupQuestion, startMakeup } from '../services/makeupSets.js';
 import { namedQuestionSchema } from '../services/questionInput.js';
+import { blockWhileTesting } from '../services/aiGuard.js';
+import { sendMessage, startByForm, startByMessage } from '../services/quizChat.js';
 import {
     findSession,
     getSessionView,
+    listSessions,
     removeSessionQuestion,
     saveSession,
     updateSessionQuestion,
@@ -16,7 +18,7 @@ import {
 // Soạn đề bằng AI. Đề ôn bù (D10) và tìm trên mạng (D6, D7) dùng chung các API này. Khai báo dưới /api/ai.
 export const quizSessionsRouter = Router();
 const teacher = requireRole('teacher');
-const both = teacher; // sinh viên dùng được từ giai đoạn 9
+const both = requireRole('teacher', 'student');
 
 const makeupSchema = z.object({
     assignmentId: z.int().positive(),
@@ -29,18 +31,37 @@ quizSessionsRouter.post('/makeup-sessions', teacher, async (req, res) => {
     res.status(202).json(await startMakeup(req.user, { ...data, topicIds: [...new Set(data.topicIds)] }));
 });
 
+quizSessionsRouter.get('/quiz-sessions', both, async (req, res) => {
+    res.json(await listSessions(req.user.id));
+});
+
 const messageSchema = z.object({ content: z.string().trim().min(1).max(500) });
+const formSchema = z.object({
+    courseTermId: z.int().positive(),
+    questionCount: z.int().min(1).max(20),
+    difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+    topic: z.string().trim().max(100).nullish(),
+});
+
+// Nhận { content } từ khung chat, hoặc các trường của biểu mẫu.
+quizSessionsRouter.post('/quiz-sessions', both, blockWhileTesting, async (req, res) => {
+    const result =
+        req.body?.content === undefined
+            ? await startByForm(req.user, formSchema.parse(req.body))
+            : await startByMessage(req.user, messageSchema.parse(req.body).content);
+    res.status(202).json(result);
+});
 
 quizSessionsRouter.get('/quiz-sessions/:id', both, async (req, res) => {
     const { reveal } = z.object({ reveal: optional(idSchema) }).parse(req.query);
     res.json(await getSessionView(parseId(req), req.user, reveal));
 });
 
-quizSessionsRouter.post('/quiz-sessions/:id/messages', both, async (req, res) => {
+quizSessionsRouter.post('/quiz-sessions/:id/messages', both, blockWhileTesting, async (req, res) => {
     const { content } = messageSchema.parse(req.body);
     const session = await findSession(parseId(req), req.user.id);
-    if (session.kind !== 'makeup') throw new HttpError(404, 'Không tìm thấy yêu cầu soạn đề');
-    res.status(202).json(await changeMakeupQuestion(req.user, session, content));
+    const handle = session.kind === 'makeup' ? changeMakeupQuestion : sendMessage;
+    res.status(202).json(await handle(req.user, session, content));
 });
 
 const updateSchema = z

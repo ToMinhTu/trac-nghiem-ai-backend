@@ -64,3 +64,36 @@ export function wrapData(tag, value) {
     const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
     return `<${tag}>\n${text.replace(new RegExp(`</?${tag}>`, 'gi'), '')}\n</${tag}>`;
 }
+
+async function callGoogleSearch(prompt, signal) {
+    if (!config.ai.apiKey) throw new HttpError(503, 'Chưa cấu hình GEMINI_API_KEY');
+    client ??= new GoogleGenAI({ apiKey: config.ai.apiKey });
+    return client.models.generateContent({
+        model: config.ai.model,
+        contents: prompt,
+        config: { abortSignal: signal, tools: [{ googleSearch: {} }] },
+    });
+}
+
+// Nhờ Gemini tìm trên Google rồi tóm tắt. sources là các trang Google thật sự trả về, không phải do AI tự kể.
+export async function searchGoogle(prompt, { call = callGoogleSearch } = {}) {
+    let response;
+    try {
+        response = await call(prompt, AbortSignal.timeout(TIME_LIMIT));
+    } catch (err) {
+        throw toHttpError(err);
+    }
+    const { text, candidates, usageMetadata: usage } = response;
+    const grounding = candidates?.[0]?.groundingMetadata;
+    const pages = (grounding?.groundingChunks ?? [])
+        .map((chunk) => chunk.web)
+        .filter((web) => /^https?:\/\//.test(web?.uri ?? '') && web.uri.length <= 1000)
+        .map((web) => ({ url: web.uri, title: (web.title || web.uri).slice(0, 300) }));
+    return {
+        text: text ?? '',
+        sources: [...new Map(pages.map((page) => [page.url, page])).values()],
+        searchHtml: grounding?.searchEntryPoint?.renderedContent ?? null,
+        inputTokens: usage?.promptTokenCount ?? 0,
+        outputTokens: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
+    };
+}

@@ -9,6 +9,7 @@ import { getAttemptView, loadAttempt, saveAnswer, saveLateAnswers } from '../ser
 import { idSchema, optional, pageSchema, parseId } from '../services/common.js';
 import { explainAnswer } from '../services/explain.js';
 import { canSeeAnswers } from '../services/grading.js';
+import { checkReviewAnswer } from '../services/reviewAttempts.js';
 
 export const attemptsRouter = Router();
 const student = requireRole('student');
@@ -127,4 +128,10 @@ attemptsRouter.post('/:id/questions/:questionId/explain', student, async (req, r
         );
     }
     res.json(result);
+});
+
+// F7: xem đúng sai ngay sau mỗi câu, chỉ dùng cho lượt luyện câu sai.
+attemptsRouter.post('/:id/questions/:questionId/check', student, async (req, res) => {
+    const { selected } = answerSchema.pick({ selected: true }).parse(req.body);
+    res.json(await checkReviewAnswer(parseId(req), req.user, parseId(req, 'questionId'), selected));
 });

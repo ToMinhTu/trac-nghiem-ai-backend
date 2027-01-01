@@ -87,7 +87,7 @@ export async function getAttemptView(attemptId, user) {
 }
 
 // Kiểm tra rồi lưu một câu. conn phải ở trong transaction và đã khóa lượt làm.
-async function storeAnswer(conn, attemptId, { versionQuestionId, selected, isFlagged }) {
+async function storeAnswer(conn, attemptId, { versionQuestionId, selected, isFlagged }, allowChecked = false) {
     const { rows: [row] } = await conn.query(
         `SELECT vq.snapshot, aa.is_correct AS "isCorrect"
      FROM attempt_answers aa JOIN version_questions vq ON vq.id = aa.version_question_id
@@ -95,6 +95,8 @@ async function storeAnswer(conn, attemptId, { versionQuestionId, selected, isFla
         [attemptId, versionQuestionId]
     );
     if (!row) throw new HttpError(404, 'Câu hỏi không thuộc bài này');
+    // Lượt luyện câu sai: câu đã báo đúng sai thì không đổi được nữa.
+    if (!allowChecked && row.isCorrect !== null) throw new HttpError(409, 'Câu này đã trả lời xong');
     const keys = row.snapshot.options.map((option) => option.key);
     const unique = [...new Set(selected)].sort();
     if (unique.some((key) => !keys.includes(key))) throw new HttpError(400, 'Lựa chọn không có trong câu hỏi');
@@ -132,7 +134,8 @@ export async function saveLateAnswers(attemptId, user, answers) {
         if (attempt.answersViewedAt) throw new HttpError(409, 'Bạn đã xem đáp án nên không gửi bù được');
         if (!getLateUntil(attempt)) throw new HttpError(409, 'Đã quá 10 phút kể từ lúc hết giờ');
 
-        for (const answer of answers) await storeAnswer(conn, attemptId, answer);
+        // Bài đã được chấm một lần nên câu nào cũng có kết quả. Vẫn cho ghi đè rồi chấm lại.
+        for (const answer of answers) await storeAnswer(conn, attemptId, answer, true);
         const score = await gradeAttempt(conn, attemptId);
         await conn.query("UPDATE attempts SET score = $1, submit_type = 'late_sync' WHERE id = $2", [score, attemptId]);
         return { submitType: 'late_sync', score };
