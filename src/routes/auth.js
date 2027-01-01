@@ -1,9 +1,11 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
+import { config } from '../config.js';
 import { insert, isDuplicate, pool } from '../db.js';
 import { createToken, requireRole } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
+import { sendVerification } from '../services/accountEmails.js';
 import { checkMajor, emailSchema, fullNameSchema, passwordSchema, placeSchema } from '../services/accountSchemas.js';
 import { createAttemptLimiter } from '../services/attemptLimiter.js';
 import { birthYearSchema } from '../services/birthYear.js';
@@ -52,6 +54,10 @@ authRouter.post('/register', async (req, res) => {
         if (isDuplicate(err)) throw new HttpError(409, 'Email đã được sử dụng', { email: 'Email đã được sử dụng' });
         throw err;
     }
+    if (config.requireVerifiedEmail) {
+        const emailSent = await sendVerification({ id: userId, email: data.email });
+        return res.status(201).json({ needsVerification: true, emailSent });
+    }
     res.status(201).json({ needsVerification: false, ...(await openSession(userId)) });
 });
 
@@ -72,6 +78,9 @@ authRouter.post('/login', async (req, res) => {
     }
     loginLimiter.reset(email);
     if (user.isLocked) throw new HttpError(403, 'Tài khoản đã bị khóa. Hãy liên hệ quản trị viên');
+    if (config.requireVerifiedEmail && !user.verifiedAt) {
+        throw new HttpError(403, 'Bạn cần xác nhận email trước khi đăng nhập', undefined, { needsVerification: true });
+    }
     res.json(await openSession(user.id));
 });
 
