@@ -15,6 +15,7 @@
     "db:seed-demo": "node --env-file-if-exists=.env db/seed-demo.js",
     "db:seed-load": "node --env-file-if-exists=.env db/seed-load.js",
     "db:backup": "node scripts/backup.js",
+    "db:clear": "node --env-file-if-exists=.env db/clear.js",
     "load:test": "node --env-file-if-exists=.env scripts/load-test.js",
     "db:create-admin": "node --env-file-if-exists=.env db/create-admin.js",
     "ai:check": "node --env-file-if-exists=.env scripts/ai-check.js",
